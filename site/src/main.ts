@@ -4,10 +4,20 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
 import { getJson, type Mbb, type Metrics } from "./data";
+import { erasureDemo } from "./erasure";
 import { memoryFigure } from "./figure";
 import { watchMotion } from "./motion";
 import type { Trace } from "./replay";
-import { AXES, fillNumbers, recallChart, recallTable, WORKLOADS, withBenchmark } from "./results";
+import {
+  AXES,
+  erasureTable,
+  fillNumbers,
+  knobTable,
+  recallChart,
+  recallTable,
+  WORKLOADS,
+  withBenchmark,
+} from "./results";
 
 function need<T extends Element>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -43,6 +53,9 @@ async function results(): Promise<void> {
   axis.addEventListener("change", draw);
   draw();
   fillNumbers(document, metrics);
+  erasureTable(need("#residue"), metrics);
+  knobTable(need("#knob-k"), metrics, "fault_k", "Where the line for a spike is drawn (512 tokens)");
+  knobTable(need("#knob-sure"), metrics, "overconfident", "How often the agent is wrongly sure (512 tokens)");
 }
 
-await Promise.all([figure(), results()]);
+await Promise.all([figure(), results(), erasureDemo(need)]);

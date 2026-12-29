@@ -24,11 +24,24 @@ export interface Row extends MbbPoint {
   hot_share: number;
 }
 
+export interface KnobRow extends Row {
+  knob: "fault_k" | "overconfident";
+  value: number;
+}
+
+export interface ErasureRow extends MbbPoint {
+  method: string;
+  backup_residue: number;
+  verified?: number;
+}
+
 export interface Metrics {
   generated_by: string;
   steps_per_run: number;
   runs_per_workload: number;
   rows: Row[];
+  knobs: KnobRow[];
+  erasure: { steps: number; erasures_per_run: number; rows: ErasureRow[] };
 }
 
 export async function getJson<T>(path: string): Promise<T> {

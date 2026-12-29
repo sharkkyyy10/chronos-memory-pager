@@ -40,3 +40,24 @@ Everything below differs from [BUILD_PLAN.md](BUILD_PLAN.md) or settles somethin
 - **`always_retrieve` fills the whole budget** instead of stopping at a fixed number of pages. That makes it a
   stronger baseline.
 - **`metrics.json`** beside `mbb.json` holds the other metrics, per workload.
+
+## Erasure
+
+- **Keys live in a second file** (`<database>.vault`), not in the database. SQLite copies rows into its log, free
+  pages and backups, so a key inside it could outlive its deletion. The key file must stay out of backups.
+- **"Wrapped with every source key" means n-of-n sharing.** The key of a derived page is the XOR of one random share
+  per source, and each share is encrypted under that source's key. All shares are needed.
+- **Encryption keys are not seeded.** They come from the operating system, which is the one exception to the rule
+  that all randomness is seeded. Recorded traces and results do not depend on them.
+- **Only written pages can be erased.** A derived page would come back at the next sleep; erase its sources.
+- **Erasing also reaches copy-on-write copies** of a page in every namespace. A copy is host-supplied text with a key
+  of its own, so it is destroyed explicitly rather than by lineage.
+- **The hash of a receipt covers a JSON list** of its parts, not their plain concatenation, which would be ambiguous.
+- **One process at a time.** The key file is locked while a memory is open, because an erasure could not reach what
+  another process holds in its working memory.
+- **`mbb.json` has an extra key, `extra_tasks`,** for the residue task, since the format describes one task per file.
+  The budget there is the largest size of a summary.
+- **A third method, `cascade_delete`,** was added to the residue task. It is the stronger baseline: it finds and
+  deletes every derived page, and fails only in backups.
+- **Two settings are varied in the full benchmark:** the spike threshold and the share of gaps that the host does not
+  notice. The results depend on both.

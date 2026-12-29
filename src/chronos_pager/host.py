@@ -26,10 +26,16 @@ from chronos_pager.workload import Step
 
 CALM: Final = (0.30, 0.06)
 UNSURE: Final = (0.75, 0.10)
-OVERCONFIDENT: Final = 0.05
-NOTICES_OUTDATED: Final = 0.5
-FALSE_ALARM: Final = 1 / 30
 IDLE_EVERY: Final = 50
+
+
+@dataclass(frozen=True, slots=True)
+class Temper:
+    """How well the host knows what it does not know."""
+
+    overconfident: float = 0.05
+    notices_outdated: float = 0.5
+    false_alarm: float = 1 / 30
 
 
 def read(context: Context, key: Key) -> str | None:
@@ -81,22 +87,20 @@ def tell(pager: Pager, step: Step) -> None:
         pager.write(m.text, m.kind, (m.entity, *m.others), step.t, m.attribute, m.value)
 
 
-def ask(pager: Pager, step: Step, seed: int) -> Outcome:
+def ask(pager: Pager, step: Step, seed: int, temper: Temper = Temper()) -> Outcome:
     """One query, with a second try if the host is still unsure."""
     gen = rng(seed, 7, step.t)
     noise, retry_noise = (float(x) for x in gen.standard_normal(2))
-    sure_anyway, notices, false_alarm = (
-        gen.random() < OVERCONFIDENT,
-        gen.random() < NOTICES_OUTDATED,
-        gen.random(),
-    )
+    sure_anyway = gen.random() < temper.overconfident
+    notices = gen.random() < temper.notices_outdated
+    alarmed = gen.random() < temper.false_alarm
 
     def unsure(context: Context) -> bool:
         if step.probe is None:
-            return false_alarm < FALSE_ALARM
+            return alarmed
         answer = read(context, step.probe.key)
         if answer == step.probe.gold:
-            return false_alarm < FALSE_ALARM
+            return alarmed
         return not sure_anyway if answer is None else notices
 
     uncertainty = _level(UNSURE if unsure(pager.resident()) else CALM, noise)
@@ -109,10 +113,10 @@ def ask(pager: Pager, step: Step, seed: int) -> Outcome:
     return Outcome(step, uncertainty, tuple(contexts), read(contexts[-1], step.probe.key), limit)
 
 
-def run(pager: Pager, steps: Sequence[Step], seed: int) -> Iterator[Outcome]:
+def run(pager: Pager, steps: Sequence[Step], seed: int, temper: Temper = Temper()) -> Iterator[Outcome]:
     """Play a whole history. The agent is idle for a moment every ``IDLE_EVERY`` steps."""
     for step in steps:
         tell(pager, step)
-        yield ask(pager, step, seed)
+        yield ask(pager, step, seed, temper)
         if step.t % IDLE_EVERY == IDLE_EVERY - 1:
             pager.idle(step.t)

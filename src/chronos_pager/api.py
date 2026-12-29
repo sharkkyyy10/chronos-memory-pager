@@ -8,6 +8,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
+from weakref import ref
 
 import numpy as np
 import numpy.typing as npt
@@ -18,6 +19,7 @@ from chronos_pager.fault import TRIGGERS, Fault, Monitor
 from chronos_pager.fork import fork
 from chronos_pager.index import FlatIndex
 from chronos_pager.pages import Body, Key, Page, count_tokens, render, summary_text
+from chronos_pager.receipts import Receipt
 from chronos_pager.store import Store
 from chronos_pager.workingset import EVICTIONS, WorkingSet
 
@@ -135,6 +137,9 @@ class Pager:
             self._link(self.store.pages[page_id])
             (self._cold if cold else self._hot).add(self.store.pages[page_id])
         self._restore(self.store.get_state(namespace))
+        # Held weakly: a store does not keep the pagers of its namespaces alive.
+        me = ref(self)
+        self.store.on_erase(lambda pages: pager._on_erase(pages) if (pager := me()) else None)
 
     # -- state -----------------------------------------------------------------------------------------------
 
@@ -144,8 +149,9 @@ class Pager:
         if state["epoch_steps"] != self.config.epoch_steps:
             raise ValueError(f"this memory uses epochs of {state['epoch_steps']} steps")
         self.t = state["t"]
-        self._ws.uses = {int(p): list(steps) for p, steps in state["uses"].items()}
-        self._ws.pins = set(state["pins"])
+        # Pages may have been erased since.
+        self._ws.uses = {p: list(steps) for p, steps in state["uses"].items() if p in self.store.pages}
+        self._ws.pins = set(state["pins"]) & self._ws.uses.keys()
         self._monitor.mean, self._monitor.variance = state["signal"]
 
     def state(self) -> dict[str, Any]:
@@ -346,6 +352,24 @@ class Pager:
                 self.pin(page.id)
             self._save()
         return page
+
+    # -- erasing ---------------------------------------------------------------------------------------------
+
+    def erase(self, page_ids: Iterable[int]) -> Receipt:
+        """Destroy written pages for good, in every namespace, with everything derived from them.
+
+        Summaries that lose a source come back at the next ``idle``, computed from the pages that are left.
+        """
+        wanted = set(page_ids)
+        missing = wanted - self.store.refs(self.namespace).keys()
+        if missing:
+            raise KeyError(min(missing))
+        return self.store.erase(wanted, self.t)
+
+    def _on_erase(self, pages: dict[int, Page]) -> None:
+        with self.store.transaction():
+            self._forget([p for i, p in pages.items() if i in self._hot or i in self._cold])
+            self._save()
 
     # -- sleeping --------------------------------------------------------------------------------------------
 

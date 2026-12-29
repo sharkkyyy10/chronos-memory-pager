@@ -11,6 +11,7 @@ import typer
 from chronos_pager import __version__, host, mbb
 from chronos_pager import bench as bench_module
 from chronos_pager.api import Pager
+from chronos_pager.store import Store
 from chronos_pager.trace import record
 from chronos_pager.workload import DOMAINS, make_history
 
@@ -83,6 +84,47 @@ def trace(
     typer.echo(f"wrote {out}")
 
 
+def _open(db: Path) -> Store:
+    if not db.exists():
+        raise typer.BadParameter(f"{db} does not exist")
+    return Store(db)
+
+
+@app.command()
+def erase(
+    pages: list[int] = typer.Argument(..., help="Ids of written pages."),
+    db: Path = typer.Option(..., help="The memory's database; its key file lies beside it."),
+) -> None:
+    """Destroy pages, and with them everything derived from them. There is no way back."""
+    store = _open(db)
+    try:
+        receipt = store.erase(pages, max((p.last_access for p in store.pages.values()), default=0))
+    except (KeyError, ValueError) as error:
+        typer.echo(f"nothing erased: {error}", err=True)
+        raise typer.Exit(1) from None
+    finally:
+        store.close()
+    typer.echo(f"erased pages {', '.join(map(str, receipt.pages))}")
+    typer.echo(f"receipt {receipt.hash}")
+
+
+@app.command()
+def verify_erasure(
+    page: int = typer.Argument(..., help="Id of an erased page."),
+    db: Path = typer.Option(..., help="The memory's database; its key file lies beside it."),
+) -> None:
+    """Check that no key that still exists can decrypt a page or anything derived from it."""
+    store = _open(db)
+    verdict = store.verify_erasure(page)
+    store.close()
+    for problem in verdict.problems:
+        typer.echo(f"FAILED: {problem}")
+    if not verdict.ok:
+        raise typer.Exit(1)
+    pages = ", ".join(map(str, verdict.pages))
+    typer.echo(f"OK: none of {verdict.keys_tried} keys opens pages {pages}; the receipt chain is intact")
+
+
 @app.command()
 def bench(
     out: Path = typer.Option(
@@ -97,7 +139,7 @@ def bench(
         raise typer.BadParameter("choose exactly one of --quick and --full")
     plan, mode = (bench_module.QUICK, "--quick") if quick else (bench_module.FULL, "--full")
     command = f"chronos-pager bench {mode} --out {out}"
-    rows = bench_module.measure(plan, seed)
-    mbb.write(bench_module.document(rows, seed, command), out)
-    mbb.write(bench_module.details(rows, plan, command), out.with_name("metrics.json"))
+    results = bench_module.measure(plan, seed)
+    mbb.write(bench_module.document(results, seed, command), out)
+    mbb.write(bench_module.details(results, plan, command), out.with_name("metrics.json"))
     typer.echo(f"wrote {out} and {out.with_name('metrics.json')}")

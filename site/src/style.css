@@ -243,6 +243,10 @@ thead th:first-child {
 .table-host {
   overflow-x: auto;
 }
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
 pre {
   margin: 0;
 }
@@ -468,4 +472,59 @@ footer {
 }
 #step-status {
   min-height: 2.8em;
+}
+#erasure {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--s3);
+}
+#erasure h3 {
+  margin-top: 0;
+}
+.sealed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s2);
+  align-items: center;
+  border: 1px solid var(--grid);
+  border-left: 4px solid var(--accent);
+  background: #fff;
+  padding: var(--s1) var(--s2);
+  margin-bottom: var(--s1);
+}
+.sealed h4 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font: 500 var(--t-1) / 1.5 var(--mono);
+  color: var(--muted);
+}
+.sealed p {
+  margin: 0;
+}
+.sealed[data-state="gone"] {
+  border-left-color: #8a8f96;
+  background: #f1efe8;
+}
+.sealed[data-state="gone"] p {
+  grid-column: 1 / -1;
+  font: var(--t-1) / 1.5 var(--mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#erasure .sealed button {
+  padding: 4px var(--s2);
+  border: 1px solid #8a8f96;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--graphite);
+  font: var(--t-1) / 1.5 var(--mono);
+  cursor: pointer;
+}
+#erasure .sealed button:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.controls button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

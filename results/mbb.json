@@ -292,5 +292,114 @@
     "platform": "linux-x86_64",
     "seed": 1234
   },
-  "generated_by": "chronos-pager bench --full --out results/mbb.json"
+  "generated_by": "chronos-pager bench --full --out results/mbb.json",
+  "extra_tasks": [
+    {
+      "task": "erasure_residue",
+      "quality_metric": "forgetting_residue (share of erased sentences still readable, lower is better)",
+      "budget_unit": "tokens",
+      "budget_meaning": "largest size of a summary",
+      "runs": [
+        {
+          "method": "ours",
+          "points": [
+            {
+              "budget": 24,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            },
+            {
+              "budget": 48,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            },
+            {
+              "budget": 96,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            },
+            {
+              "budget": 192,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            }
+          ]
+        },
+        {
+          "method": "baseline:raw_delete_only",
+          "points": [
+            {
+              "budget": 24,
+              "quality": 0.116667,
+              "ci_low": 0.083333,
+              "ci_high": 0.153417,
+              "n": 300
+            },
+            {
+              "budget": 48,
+              "quality": 0.203333,
+              "ci_low": 0.16,
+              "ci_high": 0.25,
+              "n": 300
+            },
+            {
+              "budget": 96,
+              "quality": 0.323333,
+              "ci_low": 0.27,
+              "ci_high": 0.376667,
+              "n": 300
+            },
+            {
+              "budget": 192,
+              "quality": 0.343333,
+              "ci_low": 0.293333,
+              "ci_high": 0.396667,
+              "n": 300
+            }
+          ]
+        },
+        {
+          "method": "baseline:cascade_delete",
+          "points": [
+            {
+              "budget": 24,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            },
+            {
+              "budget": 48,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            },
+            {
+              "budget": 96,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            },
+            {
+              "budget": 192,
+              "quality": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.0,
+              "n": 300
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

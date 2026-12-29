@@ -97,6 +97,42 @@ export function recallTable(host: HTMLElement, metrics: Metrics, workload: strin
   );
 }
 
+const ERASERS: Record<string, string> = {
+  ours: "ours: destroy the key",
+  "baseline:raw_delete_only": "delete the memory only",
+  "baseline:cascade_delete": "delete it and everything derived",
+};
+
+export function erasureTable(host: HTMLElement, metrics: Metrics): void {
+  const { rows } = metrics.erasure;
+  const sizes = [...new Set(rows.map((r) => r.budget))];
+  table(
+    host,
+    "Erased sentences that can still be read, by the largest size of a summary",
+    ["Method", "In a backup", ...sizes.map((s) => `${s} tokens`)],
+    Object.entries(ERASERS).map(([method, name]) => {
+      const mine = rows.filter((r) => r.method === method);
+      const worst = Math.max(...mine.map((r) => r.backup_residue));
+      return [name, percent(worst), ...mine.map((r) => percent(r.quality))];
+    }),
+  );
+}
+
+export function knobTable(host: HTMLElement, metrics: Metrics, knob: string, caption: string): void {
+  table(
+    host,
+    caption,
+    [knob === "fault_k" ? "Standard deviations" : "Gaps it does not notice", "Recall", "Loaded per step"],
+    metrics.knobs
+      .filter((r) => r.knob === knob)
+      .map((r) => [
+        knob === "fault_k" ? r.value.toFixed(1) : `${Math.round(100 * r.value)}%`,
+        percent(r.quality),
+        r.loaded_tokens_per_step.toFixed(1),
+      ]),
+  );
+}
+
 type Field =
   | "quality"
   | "stale_rate"
