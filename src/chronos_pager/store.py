@@ -110,6 +110,7 @@ class Store:
         self, ns: str, epoch: int, body: Body, sources: tuple[int, ...] = (), cow_parent: int | None = None
     ) -> Page:
         """Store a new page that only ``ns`` refers to; ``sources`` are the pages it is derived from."""
+        sources = tuple(sorted(set(sources)))
         with self.transaction():
             cursor = self._db.execute(
                 "INSERT INTO pages (kind, epoch, created, tokens, last_access, refcount, cow_parent, body)"

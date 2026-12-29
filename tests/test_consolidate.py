@@ -4,7 +4,7 @@ from chronos_pager.api import Config, Pager
 from chronos_pager.consolidate import digest_entities, merge_duplicates, overview
 from chronos_pager.pages import Body, Page, make_page
 
-SMALL = Config(epoch_steps=10, sleep_after=0, context_budget_tokens=200)
+SMALL = Config(epoch_steps=10, sleep_after=0, context_budget_tokens=200, min_lines=3)
 
 
 def tea(pager: Pager, value: str, t: int) -> Page:

@@ -2,87 +2,287 @@
   "mbb_version": 1,
   "protocol": "chronos-memory-pager",
   "protocol_version": "0.1.0",
-  "task": "note_survival",
-  "quality_metric": "surviving_fraction",
+  "task": "long_horizon_recall",
+  "quality_metric": "current_value_recall",
   "budget_unit": "tokens",
   "runs": [
     {
-      "method": "recent_window",
+      "method": "ours",
       "points": [
         {
           "budget": 128,
-          "quality": 0.0145,
-          "ci_low": 0.0095,
-          "ci_high": 0.020012,
-          "n": 2000
+          "quality": 0.858115,
+          "ci_low": 0.850641,
+          "ci_high": 0.865456,
+          "n": 7492
         },
         {
           "budget": 256,
-          "quality": 0.0355,
-          "ci_low": 0.028,
-          "ci_high": 0.044,
-          "n": 2000
+          "quality": 0.864789,
+          "ci_low": 0.857311,
+          "ci_high": 0.872134,
+          "n": 7492
         },
         {
           "budget": 512,
-          "quality": 0.078,
-          "ci_low": 0.067,
-          "ci_high": 0.090512,
-          "n": 2000
+          "quality": 0.866257,
+          "ci_low": 0.858649,
+          "ci_high": 0.874132,
+          "n": 7492
         },
         {
           "budget": 1024,
-          "quality": 0.1535,
-          "ci_low": 0.1375,
-          "ci_high": 0.1695,
-          "n": 2000
+          "quality": 0.878938,
+          "ci_low": 0.871329,
+          "ci_high": 0.886279,
+          "n": 7492
         },
         {
           "budget": 2048,
-          "quality": 0.314,
-          "ci_low": 0.294,
-          "ci_high": 0.335,
-          "n": 2000
+          "quality": 0.89669,
+          "ci_low": 0.890149,
+          "ci_high": 0.903764,
+          "n": 7492
         }
       ]
     },
     {
-      "method": "baseline:random_notes",
+      "method": "baseline:always_retrieve",
       "points": [
         {
           "budget": 128,
-          "quality": 0.016,
-          "ci_low": 0.0105,
-          "ci_high": 0.022,
-          "n": 2000
+          "quality": 0.797517,
+          "ci_low": 0.788972,
+          "ci_high": 0.806731,
+          "n": 7492
         },
         {
           "budget": 256,
-          "quality": 0.0305,
-          "ci_low": 0.0235,
-          "ci_high": 0.0375,
-          "n": 2000
+          "quality": 0.886412,
+          "ci_low": 0.879605,
+          "ci_high": 0.893753,
+          "n": 7492
         },
         {
           "budget": 512,
-          "quality": 0.0675,
-          "ci_low": 0.057,
-          "ci_high": 0.078512,
-          "n": 2000
+          "quality": 0.938067,
+          "ci_low": 0.932324,
+          "ci_high": 0.94394,
+          "n": 7492
         },
         {
           "budget": 1024,
-          "quality": 0.147,
-          "ci_low": 0.1315,
-          "ci_high": 0.1635,
-          "n": 2000
+          "quality": 0.972904,
+          "ci_low": 0.969034,
+          "ci_high": 0.976642,
+          "n": 7492
         },
         {
           "budget": 2048,
-          "quality": 0.3,
-          "ci_low": 0.282,
-          "ci_high": 0.3195,
-          "n": 2000
+          "quality": 0.99039,
+          "ci_low": 0.988121,
+          "ci_high": 0.992525,
+          "n": 7492
+        }
+      ]
+    },
+    {
+      "method": "baseline:recency_only",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.06874,
+          "ci_low": 0.063001,
+          "ci_high": 0.074346,
+          "n": 7492
+        },
+        {
+          "budget": 256,
+          "quality": 0.135878,
+          "ci_low": 0.12827,
+          "ci_high": 0.143623,
+          "n": 7492
+        },
+        {
+          "budget": 512,
+          "quality": 0.241858,
+          "ci_low": 0.23158,
+          "ci_high": 0.251205,
+          "n": 7492
+        },
+        {
+          "budget": 1024,
+          "quality": 0.404965,
+          "ci_low": 0.39402,
+          "ci_high": 0.41591,
+          "n": 7492
+        },
+        {
+          "budget": 2048,
+          "quality": 0.603177,
+          "ci_low": 0.592232,
+          "ci_high": 0.614522,
+          "n": 7492
+        }
+      ]
+    },
+    {
+      "method": "baseline:no_consolidation",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.735852,
+          "ci_low": 0.725971,
+          "ci_high": 0.745866,
+          "n": 7492
+        },
+        {
+          "budget": 256,
+          "quality": 0.725974,
+          "ci_low": 0.715824,
+          "ci_high": 0.736519,
+          "n": 7492
+        },
+        {
+          "budget": 512,
+          "quality": 0.720368,
+          "ci_low": 0.710625,
+          "ci_high": 0.730783,
+          "n": 7492
+        },
+        {
+          "budget": 1024,
+          "quality": 0.72544,
+          "ci_low": 0.715557,
+          "ci_high": 0.735852,
+          "n": 7492
+        },
+        {
+          "budget": 2048,
+          "quality": 0.749466,
+          "ci_low": 0.739589,
+          "ci_high": 0.759614,
+          "n": 7492
+        }
+      ]
+    },
+    {
+      "method": "baseline:paging_lru",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.703817,
+          "ci_low": 0.69354,
+          "ci_high": 0.713564,
+          "n": 7492
+        },
+        {
+          "budget": 256,
+          "quality": 0.597704,
+          "ci_low": 0.586756,
+          "ci_high": 0.608783,
+          "n": 7492
+        },
+        {
+          "budget": 512,
+          "quality": 0.497731,
+          "ci_low": 0.486115,
+          "ci_high": 0.509347,
+          "n": 7492
+        },
+        {
+          "budget": 1024,
+          "quality": 0.501602,
+          "ci_low": 0.489989,
+          "ci_high": 0.512957,
+          "n": 7492
+        },
+        {
+          "budget": 2048,
+          "quality": 0.697277,
+          "ci_low": 0.686599,
+          "ci_high": 0.707555,
+          "n": 7492
+        }
+      ]
+    },
+    {
+      "method": "ablation:no_sleep",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.855446,
+          "ci_low": 0.847834,
+          "ci_high": 0.863588,
+          "n": 7492
+        },
+        {
+          "budget": 256,
+          "quality": 0.849973,
+          "ci_low": 0.841828,
+          "ci_high": 0.858249,
+          "n": 7492
+        },
+        {
+          "budget": 512,
+          "quality": 0.853978,
+          "ci_low": 0.846099,
+          "ci_high": 0.862253,
+          "n": 7492
+        },
+        {
+          "budget": 1024,
+          "quality": 0.870529,
+          "ci_low": 0.86292,
+          "ci_high": 0.878537,
+          "n": 7492
+        },
+        {
+          "budget": 2048,
+          "quality": 0.890149,
+          "ci_low": 0.883072,
+          "ci_high": 0.897494,
+          "n": 7492
+        }
+      ]
+    },
+    {
+      "method": "ablation:always_retrieve_ours",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.880139,
+          "ci_low": 0.872924,
+          "ci_high": 0.88748,
+          "n": 7492
+        },
+        {
+          "budget": 256,
+          "quality": 0.922985,
+          "ci_low": 0.916978,
+          "ci_high": 0.928991,
+          "n": 7492
+        },
+        {
+          "budget": 512,
+          "quality": 0.957822,
+          "ci_low": 0.952883,
+          "ci_high": 0.96236,
+          "n": 7492
+        },
+        {
+          "budget": 1024,
+          "quality": 0.983716,
+          "ci_low": 0.980913,
+          "ci_high": 0.986519,
+          "n": 7492
+        },
+        {
+          "budget": 2048,
+          "quality": 0.995195,
+          "ci_low": 0.993593,
+          "ci_high": 0.996663,
+          "n": 7492
         }
       ]
     }

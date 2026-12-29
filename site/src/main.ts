@@ -7,7 +7,7 @@ import { lineChart, table } from "./chart";
 import { getJson, type Mbb } from "./data";
 import { watchMotion } from "./motion";
 
-const COLOURS = ["#b7642b", "#2f6f8f"];
+const COLOURS = ["#b7642b", "#2f6f8f", "#6b7280", "#4d7c3a", "#8b5aa8", "#c79a2b", "#0f766e"];
 
 function need<T extends Element>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -19,9 +19,9 @@ watchMotion();
 const mbb = await getJson<Mbb>("/data/mbb.json");
 const name = (method: string) => method.replace("baseline:", "").replaceAll("_", " ");
 lineChart(need("#pareto"), {
-  title: "Surviving notes against context budget",
+  title: "Recall of the current value against context budget",
   xLabel: "Context budget (tokens)",
-  yLabel: "Surviving fraction",
+  yLabel: "Recall of the current value",
   xTicks: [128, 256, 512, 1024, 2048],
   xFormat: String,
   log: true,

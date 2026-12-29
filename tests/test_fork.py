@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 
 from chronos_pager.api import Config, Pager
 
-SMALL = Config(epoch_steps=10, sleep_after=0, context_budget_tokens=60)
+SMALL = Config(epoch_steps=10, sleep_after=0, context_budget_tokens=60, min_lines=2)
 
 
 def test_a_child_sees_the_parent_and_edits_only_its_own_copy() -> None:

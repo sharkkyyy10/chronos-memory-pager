@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from pathlib import Path
 
 import typer
 
-from chronos_pager import __version__, mbb
+from chronos_pager import __version__, host, mbb
 from chronos_pager import bench as bench_module
+from chronos_pager.api import Pager
+from chronos_pager.workload import DOMAINS, make_history
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+
+WORKLOAD = typer.Option("assistant", help=f"One of: {', '.join(DOMAINS)}.")
+
+
+def _check_workload(name: str) -> None:
+    if name not in DOMAINS:
+        raise typer.BadParameter(f"workload must be one of: {', '.join(DOMAINS)}")
 
 
 @app.command()
@@ -19,8 +30,47 @@ def version() -> None:
 
 
 @app.command()
+def simulate(
+    out: Path = typer.Option(..., help="Where to write one JSON object per step."),
+    workload: str = WORKLOAD,
+    steps: int = typer.Option(5000, min=1),
+    seed: int = typer.Option(3),
+    method: str = typer.Option("ours", help=f"One of: {', '.join(bench_module.METHODS)}."),
+    budget: int = typer.Option(2000, min=1, help="Context budget in tokens."),
+) -> None:
+    """Play one synthetic history and log every step."""
+    _check_workload(workload)
+    if method not in bench_module.METHODS:
+        raise typer.BadParameter(f"method must be one of: {', '.join(bench_module.METHODS)}")
+    pager = Pager(":memory:", config=replace(bench_module.METHODS[method], context_budget_tokens=budget))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    asked = right = faults = 0
+    with out.open("w", encoding="utf-8") as file:
+        for outcome in host.run(pager, make_history(workload, steps, seed), seed):
+            probe, fault = outcome.step.probe, outcome.contexts[0].fault
+            row = {
+                "t": outcome.step.t,
+                "query": outcome.step.query,
+                "uncertainty": round(outcome.uncertainty, 4),
+                "fault": fault.reason if fault else None,
+                "context_tokens": outcome.context.tokens,
+                "loaded_tokens": outcome.loaded_tokens,
+                "resident": outcome.context.ids,
+            }
+            if probe:
+                row |= {"gold": probe.gold, "answer": outcome.answer, "correct": outcome.correct}
+            file.write(json.dumps(row) + "\n")
+            asked += probe is not None
+            right += outcome.correct
+            faults += outcome.faulted
+    typer.echo(f"{right} of {asked} probes answered correctly, {faults} faults in {steps} steps; wrote {out}")
+
+
+@app.command()
 def bench(
-    out: Path = typer.Option(..., help="Where to write the MBB document."),
+    out: Path = typer.Option(
+        ..., help="Where to write the MBB document; details go to metrics.json beside it."
+    ),
     quick: bool = typer.Option(False, "--quick", help="Small run for the quality gate."),
     full: bool = typer.Option(False, "--full", help="The run behind the committed results."),
     seed: int = typer.Option(1234, help="Seed of workloads and intervals."),
@@ -28,8 +78,9 @@ def bench(
     """Run the benchmark and write an MBB document."""
     if quick == full:
         raise typer.BadParameter("choose exactly one of --quick and --full")
-    mode = "--quick" if quick else "--full"
-    mbb.write(
-        bench_module.bench(100 if quick else 2000, seed, f"chronos-pager bench {mode} --out {out}"), out
-    )
-    typer.echo(f"wrote {out}")
+    plan, mode = (bench_module.QUICK, "--quick") if quick else (bench_module.FULL, "--full")
+    command = f"chronos-pager bench {mode} --out {out}"
+    rows = bench_module.measure(plan, seed)
+    mbb.write(bench_module.document(rows, seed, command), out)
+    mbb.write(bench_module.details(rows, plan, command), out.with_name("metrics.json"))
+    typer.echo(f"wrote {out} and {out.with_name('metrics.json')}")

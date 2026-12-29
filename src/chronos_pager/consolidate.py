@@ -83,7 +83,7 @@ def digest_entities(
         text = summary_text(f"{name}, steps {span[0]} to {span[1]}:", lines)
         created = max(p.created for p in cluster)
         body = Body("summary", text, (name,), created, lines=lines)
-        out.append(Derived(body, tuple(sorted(p.id for p in cluster))))
+        out.append(Derived(body, tuple(p.id for p in cluster)))
     return out
 
 

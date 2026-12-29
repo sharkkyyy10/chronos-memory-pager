@@ -26,3 +26,17 @@ Everything below differs from [BUILD_PLAN.md](BUILD_PLAN.md) or settles somethin
 - **Embeddings are not stored.** They are a function of the text, so they are computed again on load. This also
   keeps them from revealing anything once pages are encrypted.
 - **Tokens** are words and punctuation marks, counted without a model's vocabulary.
+
+## Benchmark
+
+- **`--full` plays 5,000 steps** per history, two histories for each of three workloads (30,000 steps per point),
+  and takes about three minutes on 16 threads.
+- **The host may ask twice.** If it is still unsure after a step, it repeats the question once; the second fault is
+  a deep one. The extra tokens count.
+- **Settings were chosen on seed 900001 only** (`top_k`, `min_lines`). The benchmark uses seeds 1234 and 1235.
+- **Two ablations were added.** `no_sleep` keeps the retiring of outdated facts but never merges or summarises.
+  `always_retrieve_ours` keeps consolidation but fetches at every step, which shows what faulting costs in recall.
+  `no_consolidation` has neither retiring nor sleep.
+- **`always_retrieve` fills the whole budget** instead of stopping at a fixed number of pages. That makes it a
+  stronger baseline.
+- **`metrics.json`** beside `mbb.json` holds the other metrics, per workload.

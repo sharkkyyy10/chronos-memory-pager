@@ -23,6 +23,8 @@ from chronos_pager.workingset import EVICTIONS, WorkingSet
 
 _WORD: Final = re.compile(r"\w+")
 _NAME_WORDS: Final = 3
+_SMALLEST: Final = 2
+"""No page has fewer tokens: the time alone takes two."""
 _OUTDATED: Final = " (superseded)"
 _OUTDATED_TOKENS: Final = count_tokens(_OUTDATED)
 
@@ -35,7 +37,7 @@ class Config:
     epoch_steps: int = 100
     window: int = 50
     half_life: float = 25.0
-    top_k: int = 6
+    top_k: int = 8
     min_score: float = 0.2
     """Hits below this score are not worth loading."""
     use_similarity: float = 0.35
@@ -50,7 +52,8 @@ class Config:
     """Whether ``idle`` merges and summarises."""
     sleep_after: int = 100
     """Epochs are consolidated this many steps after they end."""
-    min_lines: int = 3
+    min_lines: int = 6
+    """Smaller groups of events are left as they are."""
     summary_tokens: int = 96
 
     def __post_init__(self) -> None:
@@ -210,6 +213,11 @@ class Pager:
                 self._ws.drop(page.id)
         for cold, ids in changed.items():
             self.store.set_cold(self.namespace, ids, cold)
+
+    @property
+    def hot_pages(self) -> int:
+        """How many pages an ordinary fault searches."""
+        return len(self._hot)
 
     # -- reading ---------------------------------------------------------------------------------------------
 
@@ -456,7 +464,7 @@ class Pager:
 
     def _fetch(self, vector: npt.NDArray[np.float32], entities: list[str], t: int, deep: bool) -> list[int]:
         """Bring in the best pages, best first. A deep fetch also looks at pages that were compacted away."""
-        k = self.config.top_k
+        k = min(self.config.top_k, self.config.context_budget_tokens // _SMALLEST)
         hits = self._hot.search(vector, entities, k)
         if deep or not hits or hits[0][0] < self.config.min_score:
             # The hot hits are in context already, or useless; the cold ones are what is new.
