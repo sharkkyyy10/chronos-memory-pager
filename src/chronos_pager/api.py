@@ -12,10 +12,11 @@ import numpy as np
 import numpy.typing as npt
 
 from chronos_pager.embed import cosine, embed
+from chronos_pager.fault import TRIGGERS, Fault, Monitor
 from chronos_pager.index import FlatIndex
 from chronos_pager.pages import Body, Page
 from chronos_pager.store import Store
-from chronos_pager.workingset import WorkingSet
+from chronos_pager.workingset import EVICTIONS, WorkingSet
 
 _WORD: Final = re.compile(r"\w+")
 _NAME_WORDS: Final = 3
@@ -35,7 +36,15 @@ class Config:
     use_similarity: float = 0.35
     """A resident page counts as used when it is at least this similar to the query."""
 
+    fault_k: float = 1.5
+    triggers: tuple[str, ...] = ("uncertainty", "entity")
+    eviction: str = "working_set"
+
     def __post_init__(self) -> None:
+        if not set(self.triggers) <= set(TRIGGERS):
+            raise ValueError(f"triggers must be among {TRIGGERS}")
+        if self.eviction not in EVICTIONS:
+            raise ValueError(f"eviction must be one of {EVICTIONS}")
         if min(self.context_budget_tokens, self.epoch_steps, self.window, self.top_k) < 1:
             raise ValueError("budget, epoch length, window and top_k must be positive")
 
@@ -57,6 +66,7 @@ class Context:
     views: tuple[View, ...]
     loaded: tuple[int, ...] = ()
     evicted: tuple[int, ...] = ()
+    fault: Fault | None = None
 
     @property
     def tokens(self) -> int:
@@ -93,7 +103,8 @@ class Pager:
         self.store = path if isinstance(path, Store) else Store(path)
         self.t = 0
         self._hot = FlatIndex()
-        self._ws = WorkingSet(base.window, base.half_life)
+        self._ws = WorkingSet(base.window, base.half_life, base.eviction)
+        self._monitor = Monitor(base.fault_k)
         for page_id in self.store.refs(namespace):
             self._hot.add(self.store.pages[page_id])
         self._restore(self.store.get_state(namespace))
@@ -108,6 +119,7 @@ class Pager:
         self.t = state["t"]
         self._ws.uses = {int(p): list(steps) for p, steps in state["uses"].items()}
         self._ws.pins = set(state["pins"])
+        self._monitor.mean, self._monitor.variance = state["signal"]
 
     def _state(self) -> dict[str, Any]:
         return {
@@ -115,6 +127,7 @@ class Pager:
             "epoch_steps": self.config.epoch_steps,
             "uses": self._ws.uses,
             "pins": sorted(self._ws.pins),
+            "signal": [self._monitor.mean, self._monitor.variance],
         }
 
     def _save(self) -> None:
@@ -139,11 +152,11 @@ class Pager:
 
     def resident(self) -> Context:
         """The current context, without taking a step."""
-        return self._context((), ())
+        return self._context((), (), None)
 
-    def _context(self, loaded: Iterable[int], evicted: Iterable[int]) -> Context:
+    def _context(self, loaded: Iterable[int], evicted: Iterable[int], fault: Fault | None) -> Context:
         pages = sorted((self.store.pages[p] for p in self._ws.uses), key=lambda p: p.order)
-        return Context(self.t, tuple(self._view(p) for p in pages), tuple(loaded), tuple(evicted))
+        return Context(self.t, tuple(self._view(p) for p in pages), tuple(loaded), tuple(evicted), fault)
 
     def entities_in(self, text: str) -> list[str]:
         """Names in ``text`` that some page of this namespace mentions, longest match first."""
@@ -209,7 +222,10 @@ class Pager:
     # -- stepping --------------------------------------------------------------------------------------------
 
     def step(self, query_text: str, uncertainty: float = 0.0, t: int | None = None) -> Context:
-        """Advance to step ``t``, page in what the query needs and return the context."""
+        """Advance to step ``t`` and return the context, after paging in what is missing if a fault fires.
+
+        ``uncertainty`` is the host's own signal in [0, 1], for example the entropy of its next token.
+        """
         if not 0.0 <= uncertainty <= 1.0:
             raise ValueError("uncertainty must be between 0 and 1")
         t = self._advance(t)
@@ -218,13 +234,31 @@ class Pager:
         before = set(self._ws.uses)
         with self.store.transaction():
             used = self._use_relevant(vector, entities, t)
-            fetched = self._fetch(vector, entities, t)
+            fault = self._fault(uncertainty, entities)
+            fetched = self._fetch(vector, entities, t) if fault else []
+            if fault and fault.reason == "always":
+                for page_id in before - set(fetched) - self._ws.pins:
+                    self._ws.drop(page_id)
             self._ws.expire(t)
             self._fit(fetched)
             after = set(self._ws.uses)
             self.store.touch(sorted((used | set(fetched)) & after), t)
             self._save()
-        return self._context([p for p in fetched if p in after - before], sorted(before - after))
+        return self._context([p for p in fetched if p in after - before], sorted(before - after), fault)
+
+    def _fault(self, uncertainty: float, entities: list[str]) -> Fault | None:
+        limit = self._monitor.threshold
+        spike = self._monitor.observe(uncertainty)
+        triggers = self.config.triggers
+        if "always" in triggers:
+            return Fault("always", uncertainty, limit)
+        if spike and "uncertainty" in triggers:
+            return Fault("uncertainty", uncertainty, limit)
+        if "entity" in triggers:
+            here = {e.lower() for p in self._ws.uses for e in self.store.pages[p].entities}
+            if any(e not in here for e in entities):
+                return Fault("entity", uncertainty, limit)
+        return None
 
     def _use_relevant(self, vector: npt.NDArray[np.float32], entities: list[str], t: int) -> set[int]:
         """Resident pages that bear on the query count as used."""
