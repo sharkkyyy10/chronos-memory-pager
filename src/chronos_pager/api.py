@@ -219,6 +219,11 @@ class Pager:
         """How many pages an ordinary fault searches."""
         return len(self._hot)
 
+    @property
+    def fault_threshold(self) -> float:
+        """The uncertainty that would count as a spike at the next step."""
+        return self._monitor.threshold
+
     # -- reading ---------------------------------------------------------------------------------------------
 
     @property

@@ -24,7 +24,7 @@ test("title starts with the project name", async ({ page }) => {
 test("pointing at the chart shows the nearest value", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("pareto").locator("svg").hover();
-  await expect(page.locator(".tooltip")).toContainText("tokens");
+  await expect(page.getByTestId("pareto").locator(".tooltip")).toContainText("tokens");
 });
 
 test("the page fits a 360 px wide screen", async ({ page }) => {

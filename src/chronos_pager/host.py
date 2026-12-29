@@ -46,6 +46,8 @@ class Outcome:
     uncertainty: float
     contexts: tuple[Context, ...]
     answer: str | None = None
+    limit: float = 1.0
+    """The level above which the uncertainty counted as a spike."""
 
     @property
     def context(self) -> Context:
@@ -98,12 +100,13 @@ def ask(pager: Pager, step: Step, seed: int) -> Outcome:
         return not sure_anyway if answer is None else notices
 
     uncertainty = _level(UNSURE if unsure(pager.resident()) else CALM, noise)
+    limit = pager.fault_threshold
     contexts = [pager.step(step.query, uncertainty, step.t)]
     if step.probe is None:
-        return Outcome(step, uncertainty, tuple(contexts))
+        return Outcome(step, uncertainty, tuple(contexts), None, limit)
     if read(contexts[0], step.probe.key) != step.probe.gold and unsure(contexts[0]):
         contexts.append(pager.step(step.query, _level(UNSURE, retry_noise), step.t))
-    return Outcome(step, uncertainty, tuple(contexts), read(contexts[-1], step.probe.key))
+    return Outcome(step, uncertainty, tuple(contexts), read(contexts[-1], step.probe.key), limit)
 
 
 def run(pager: Pager, steps: Sequence[Step], seed: int) -> Iterator[Outcome]:

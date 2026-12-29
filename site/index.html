@@ -10,24 +10,165 @@
     <title>Chronos Memory Pager: virtual memory for agents</title>
     <meta name="description" content="Long-term memory for software agents built on operating-system ideas: page faults, working sets, sleep consolidation and copy-on-write forks." />
     <meta name="theme-color" content="#B7642B" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Chronos Memory Pager" />
+    <meta property="og:description" content="Virtual memory for agents: fetch a memory when the agent is unsure, not at every step. Measured, with the losses shown." />
+    <meta property="og:url" content="https://chronos-memory-pager.shantpaulchanditala.workers.dev/" />
+    <meta property="og:image" content="https://chronos-memory-pager.shantpaulchanditala.workers.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
-    <a class="skip" href="#results">Skip to the results</a>
+    <a class="skip" href="#figure">Skip to the figure</a>
     <main>
       <header class="hero">
         <p class="kicker">Meaning Budget Lab · Chronos Memory Pager</p>
         <h1>Virtual memory for agents, taken all the way.</h1>
-        <p class="claim">An agent remembers more than its context can hold. This project treats the context as RAM and pages memories in when the agent is unsure.</p>
+        <p class="claim">An agent remembers more than its context can hold. This pager fetches a memory when the agent is unsure, instead of at every step, and we measured what that saves and what it costs.</p>
       </header>
+
+      <section id="figure" class="figure" aria-labelledby="figure-title">
+        <h2 id="figure-title">Watch a memory at work</h2>
+        <div class="controls">
+          <button type="button" id="play" data-testid="play">Play</button>
+          <label for="step">Step</label>
+          <input id="step" data-testid="step" type="range" min="0" max="1" step="1" value="0" />
+          <button type="button" id="next-fault" data-testid="next-fault">Next fault</button>
+          <button type="button" id="next-sleep" data-testid="next-sleep">Next sleep</button>
+          <span class="field">
+            <label for="agent">Agent</label>
+            <select id="agent" data-testid="agent">
+              <option value="main">main</option>
+              <option value="scout">scout, a fork</option>
+            </select>
+          </span>
+        </div>
+        <p class="status" id="step-status" data-testid="step-status">Loading the recorded run…</p>
+        <div class="stage">
+          <section class="timeline" id="timeline" data-testid="timeline" aria-label="Memory timeline" tabindex="0"></section>
+          <section class="panel" aria-labelledby="context-title">
+            <h3 id="context-title">In context now</h3>
+            <p class="status" id="context-size" data-testid="context-size"></p>
+            <div class="meter" aria-hidden="true"><span id="context-meter"></span></div>
+            <ul class="context" id="context-list" data-testid="context-list" aria-label="Pages in context" tabindex="0"></ul>
+          </section>
+        </div>
+        <ul class="legend" aria-label="Key">
+          <li><span class="mark on"></span>in context</li>
+          <li><span class="mark"></span>stored</li>
+          <li><span class="mark cold"></span>outdated or compacted</li>
+          <li><span class="mark sum"></span>summary</li>
+          <li><span class="mark halo-key"></span>just fetched by a fault</li>
+        </ul>
+        <p class="note">A real run of the library with 400 tokens of context, recorded by <code>chronos-pager trace</code>. The solid line is the agent's uncertainty, the dashed line the level that counts as a spike, and the ticks are faults. The people and their stories are made up.</p>
+      </section>
+
+      <section aria-labelledby="abstract">
+        <h2 id="abstract">Abstract</h2>
+        <p>We treat an agent's context as RAM and its long-term memory as disk. Memories are pages. A page fault fires when the agent's uncertainty spikes, or when a question names something that nothing in context mentions. A working set decides what stays; sleep merges repeats and writes summaries; forks share pages until an edit. On three synthetic histories with changing facts, the pager recalls the current value more often than fetching at every step when the context is very small, and less often when it is larger. In exchange it loads <span data-saving="512"></span> times fewer tokens at a budget of 512.</p>
+      </section>
+
+      <section aria-labelledby="method">
+        <h2 id="method">Method</h2>
+        <figure class="diagram">
+          <svg viewBox="0 0 760 170" role="img" aria-labelledby="diagram-title">
+            <title id="diagram-title">Uncertainty triggers a fault, the fault loads pages, the working set evicts, and sleep compacts old epochs</title>
+            <g class="d-box accent"><rect x="6" y="20" width="160" height="110" rx="8" /><text x="86" y="50">Fault</text><text x="86" y="76" class="d-small">uncertainty spikes, or</text><text x="86" y="94" class="d-small">a name is unknown</text><text x="86" y="112" class="d-small">to the context</text></g>
+            <g class="d-box"><rect x="204" y="20" width="160" height="110" rx="8" /><text x="284" y="50">Fetch</text><text x="284" y="76" class="d-small">best pages by</text><text x="284" y="94" class="d-small">similarity and</text><text x="284" y="112" class="d-small">shared names</text></g>
+            <g class="d-box"><rect x="402" y="20" width="160" height="110" rx="8" /><text x="482" y="50">Working set</text><text x="482" y="76" class="d-small">pages unused for 50</text><text x="482" y="94" class="d-small">steps leave; the budget</text><text x="482" y="112" class="d-small">is a hard limit</text></g>
+            <g class="d-box"><rect x="600" y="20" width="154" height="110" rx="8" /><text x="677" y="50">Sleep</text><text x="677" y="76" class="d-small">old epochs become</text><text x="677" y="94" class="d-small">merged facts and</text><text x="677" y="112" class="d-small">short summaries</text></g>
+            <g class="d-arrow"><line x1="168" y1="75" x2="200" y2="75" /><path d="M192 70l8 5l-8 5" /><line x1="366" y1="75" x2="398" y2="75" /><path d="M390 70l8 5l-8 5" /><line x1="564" y1="75" x2="596" y2="75" /><path d="M588 70l8 5l-8 5" /></g>
+          </svg>
+        </figure>
+        <ol class="steps">
+          <li><strong>The agent says how unsure it is.</strong> Any number between 0 and 1 will do, such as the entropy of the next token. The pager keeps a moving average, and 1.5 standard deviations above it is a spike.</li>
+          <li><strong>Facts replace each other.</strong> A newer fact about the same thing retires the older one, so an old value is never shown as current.</li>
+          <li><strong>Nothing is thrown away.</strong> Compacted pages leave the everyday index. If the agent is still unsure after a fault, a second, deeper one searches them too.</li>
+          <li><strong>Forks are cheap.</strong> A child copies the list of pages, not the pages. An edit makes a private copy of that one page.</li>
+        </ol>
+        <p>The library never writes text of its own. Summaries are sentences picked from the memories they stand for.</p>
+      </section>
+
       <section aria-labelledby="results">
         <h2 id="results">Results</h2>
-        <p>How often does the agent answer with the current value, for a given context budget?</p>
+        <p>Three histories: a personal assistant, a project tracker and a research log. Facts keep changing, and questions come at random. The score is how often the agent answers with the <em>current</em> value.</p>
+        <ul>
+          <li><strong>With 128 tokens of context</strong>, ours answers <span data-score="ours 128 quality"></span> correctly and fetching at every step <span data-score="baseline:always_retrieve 128 quality"></span>. The small context fills up with outdated versions of the same fact.</li>
+          <li><strong>With more room, fetching at every step wins:</strong> <span data-score="baseline:always_retrieve 1024 quality"></span> against <span data-score="ours 1024 quality"></span> at 1,024 tokens. A fault needs a warning, and the simulated agent is sometimes wrong without noticing.</li>
+          <li><strong>Faulting loads far less:</strong> <span data-saving="128"></span> times fewer tokens at a budget of 128, <span data-saving="1024"></span> times fewer at 1,024.</li>
+        </ul>
+        <div class="controls">
+          <span class="field"><label for="workload">History</label><select id="workload" data-testid="workload"></select></span>
+          <span class="field"><label for="axis">Against</label><select id="axis" data-testid="axis"></select></span>
+        </div>
         <div id="pareto" data-testid="pareto"></div>
-        <details><summary>Show the numbers</summary><section id="numbers" class="table-host" aria-label="Numbers" tabindex="0"></section></details>
+        <details><summary>Show the numbers</summary><section id="numbers" class="table-host" aria-label="All numbers" tabindex="0"></section></details>
+        <h3>What each part contributes</h3>
+        <p>Retiring outdated facts matters most. Without it and without sleep, recall at 512 tokens falls from <span data-score="ours 512 quality"></span> to <span data-score="baseline:no_consolidation 512 quality"></span>, and <span data-score="baseline:no_consolidation 512 stale_rate"></span> of all answers are out of date. Sleep on top of that adds little recall: <span data-score="ablation:no_sleep 512 quality"></span> without it. It loads more tokens too, <span data-score="ours 512 loaded_tokens_per_step"></span> per step instead of <span data-score="ablation:no_sleep 512 loaded_tokens_per_step"></span>. What it buys is a smaller index: an ordinary fault searches <span data-score="ours 512 hot_share"></span> of the pages instead of <span data-score="ablation:no_sleep 512 hot_share"></span>.</p>
+        <p>The uncertainty signal is essential. Faulting on unknown names only gives <span data-score="baseline:paging_lru 512 quality"></span>.</p>
+      </section>
+
+      <section aria-labelledby="prior">
+        <h2 id="prior">Prior art and what is different</h2>
+        <p>Novelty status: close prior art exists. This project builds on it and claims a combination, not a new technique.</p>
+        <ul>
+          <li><strong><a href="https://arxiv.org/abs/2310.08560">MemGPT</a> and <a href="https://docs.letta.com/">Letta</a>:</strong> the operating-system metaphor for agent memory, and <a href="https://arxiv.org/abs/2504.13171">sleep-time compute</a>.</li>
+          <li><strong><a href="https://arxiv.org/abs/2305.06983">FLARE</a>:</strong> retrieval triggered by tokens the model is unsure about.</li>
+          <li><strong><a href="https://doi.org/10.1145/363095.363141">Denning's working set</a> (1968):</strong> what a program used lately is what it needs in memory.</li>
+        </ul>
+        <p>What we add is the measurement: one pager whose parts can be switched off, on histories whose facts change.</p>
+      </section>
+
+      <section aria-labelledby="limits">
+        <h2 id="limits">Honest limits</h2>
+        <ul>
+          <li>The histories are synthetic and the agent is simulated. No language model was run.</li>
+          <li>The uncertainty signal is a noise model: the agent misses one gap in twenty, and half of its outdated answers. A real signal may be better or worse, and recall depends on it directly.</li>
+          <li>The spike threshold matters. Set too high, faults stop firing and recall drops.</li>
+          <li>The embedding only matches words and parts of words. A learned embedding would help every method, most of all with paraphrased questions.</li>
+          <li>Facts must arrive with an entity, an attribute and a value. The pager does not extract them from free text.</li>
+          <li>Intervals treat the questions as independent, although questions of one history share their past.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="privacy">
+        <h2 id="privacy">Privacy</h2>
+        <p>The library keeps everything in a local file and never uses the network. This page is static: no cookies, no analytics, no third-party requests.</p>
+      </section>
+
+      <section aria-labelledby="reproduce">
+        <h2 id="reproduce">Reproduce</h2>
+        <pre tabindex="0"><code>git clone https://github.com/sharkkyyy10/chronos-memory-pager
+cd chronos-memory-pager
+bash scripts/setup.sh
+.venv/bin/chronos-pager simulate --workload assistant --steps 5000 --seed 3 --out runs/assistant.jsonl
+.venv/bin/chronos-pager bench --full --out results/mbb.json
+bash scripts/check.sh</code></pre>
+        <p>Data: <a href="/data/mbb.json">mbb.json</a>, <a href="/data/metrics.json">metrics.json</a>, <a href="/data/trace-demo.json">trace-demo.json</a>.</p>
+      </section>
+
+      <section aria-labelledby="cite">
+        <h2 id="cite">Cite</h2>
+        <p>See <a href="https://github.com/sharkkyyy10/chronos-memory-pager/blob/main/CITATION.cff">CITATION.cff</a> in the repository.</p>
       </section>
     </main>
-    <footer><p>Part of the Meaning Budget programme. Source: <a href="https://github.com/sharkkyyy10/chronos-memory-pager">github.com/sharkkyyy10/chronos-memory-pager</a>.</p></footer>
+    <footer>
+      <p>
+        Part of the Meaning Budget programme. Sibling repositories:
+        <a href="https://github.com/sharkkyyy10/graphdiet">GraphDiet</a>,
+        <a href="https://github.com/sharkkyyy10/chronos-context">ChronosContext</a>,
+        <a href="https://github.com/sharkkyyy10/chronos-reverse">ChronosReverse</a>,
+        <a href="https://github.com/sharkkyyy10/laplace-daemon">Laplace Daemon</a>,
+        <a href="https://github.com/sharkkyyy10/holographic-eigen-lattice">Holographic Eigen-Lattice</a>,
+        <a href="https://github.com/sharkkyyy10/neuro-symbolic-origami">Neuro-Symbolic Origami</a>,
+        <a href="https://github.com/sharkkyyy10/semantic-interceptor">Semantic Interceptor</a>,
+        <a href="https://github.com/sharkkyyy10/semantic-ca-graph-pruning">Semantic CA Graph Pruning</a>,
+        <a href="https://github.com/sharkkyyy10/poincare-tensor-fractal">Poincaré Tensor Fractal</a>.
+        Source: <a href="https://github.com/sharkkyyy10/chronos-memory-pager">github.com/sharkkyyy10/chronos-memory-pager</a>.
+      </p>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

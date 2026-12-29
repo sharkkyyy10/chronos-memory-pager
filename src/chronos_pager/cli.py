@@ -11,6 +11,7 @@ import typer
 from chronos_pager import __version__, host, mbb
 from chronos_pager import bench as bench_module
 from chronos_pager.api import Pager
+from chronos_pager.trace import record
 from chronos_pager.workload import DOMAINS, make_history
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -64,6 +65,22 @@ def simulate(
             right += outcome.correct
             faults += outcome.faulted
     typer.echo(f"{right} of {asked} probes answered correctly, {faults} faults in {steps} steps; wrote {out}")
+
+
+@app.command()
+def trace(
+    out: Path = typer.Option(..., help="Where to write the trace."),
+    workload: str = WORKLOAD,
+    steps: int = typer.Option(800, min=16),
+    seed: int = typer.Option(3),
+) -> None:
+    """Record a run, with a fork, for the figure on the site."""
+    _check_workload(workload)
+    command = f"chronos-pager trace --workload {workload} --steps {steps} --seed {seed} --out {out}"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record(workload, steps, seed, command), ensure_ascii=False, separators=(",", ":"))
+    out.write_text(text + "\n", encoding="utf-8")
+    typer.echo(f"wrote {out}")
 
 
 @app.command()

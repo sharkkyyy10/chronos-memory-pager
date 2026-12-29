@@ -47,3 +47,5 @@ def test_committed_details_match_the_committed_benchmark() -> None:
     quality = {(r["method"], r["budget"]): r["quality"] for r in rows if r["workload"] == "all"}
     assert {(r["method"], p["budget"]): p["quality"] for r in mbb["runs"] for p in r["points"]} == quality
     assert "--full" in mbb["generated_by"]
+    site = Path("site/public/data/metrics.json").read_text(encoding="utf-8")
+    assert site == Path("results/metrics.json").read_text(encoding="utf-8")

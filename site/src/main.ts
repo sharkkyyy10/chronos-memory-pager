@@ -3,11 +3,11 @@ import "@fontsource/newsreader/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
-import { lineChart, table } from "./chart";
-import { getJson, type Mbb } from "./data";
+import { getJson, type Mbb, type Metrics } from "./data";
+import { memoryFigure } from "./figure";
 import { watchMotion } from "./motion";
-
-const COLOURS = ["#b7642b", "#2f6f8f", "#6b7280", "#4d7c3a", "#8b5aa8", "#c79a2b", "#0f766e"];
+import type { Trace } from "./replay";
+import { AXES, fillNumbers, recallChart, recallTable, WORKLOADS, withBenchmark } from "./results";
 
 function need<T extends Element>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -15,32 +15,34 @@ function need<T extends Element>(selector: string): T {
   return node;
 }
 
-watchMotion();
-const mbb = await getJson<Mbb>("/data/mbb.json");
-const name = (method: string) => method.replace("baseline:", "").replaceAll("_", " ");
-lineChart(need("#pareto"), {
-  title: "Recall of the current value against context budget",
-  xLabel: "Context budget (tokens)",
-  yLabel: "Recall of the current value",
-  xTicks: [128, 256, 512, 1024, 2048],
-  xFormat: String,
-  log: true,
-  series: mbb.runs.map((run, i) => ({
-    name: name(run.method),
-    color: COLOURS[i % COLOURS.length] as string,
-    points: run.points.map((p) => ({
-      x: p.budget,
-      y: p.quality,
-      lo: p.ci_low,
-      hi: p.ci_high,
-      what: `${p.budget} tokens`,
-    })),
-  })),
-  note: `Source: results/mbb.json (${mbb.generated_by}). Bands are bootstrap 95% intervals.`,
-});
-table(
-  need("#numbers"),
-  "Every point of the chart",
-  ["Method", ...(mbb.runs[0]?.points.map((p) => String(p.budget)) ?? [])],
-  mbb.runs.map((run) => [name(run.method), ...run.points.map((p) => p.quality.toFixed(3))]),
-);
+function choices(select: HTMLSelectElement, options: Record<string, string>): void {
+  for (const [value, text] of Object.entries(options)) select.add(new Option(text, value));
+}
+
+const mayAnimate = watchMotion();
+
+async function figure(): Promise<void> {
+  memoryFigure(await getJson<Trace>("/data/trace-demo.json"), need, mayAnimate);
+}
+
+async function results(): Promise<void> {
+  const [mbb, details] = await Promise.all([
+    getJson<Mbb>("/data/mbb.json"),
+    getJson<Metrics>("/data/metrics.json"),
+  ]);
+  const metrics = withBenchmark(details, mbb);
+  const workload = need<HTMLSelectElement>("#workload");
+  const axis = need<HTMLSelectElement>("#axis");
+  choices(workload, WORKLOADS);
+  choices(axis, AXES);
+  const draw = () => {
+    recallChart(need("#pareto"), metrics, workload.value, axis.value);
+    recallTable(need("#numbers"), metrics, workload.value);
+  };
+  workload.addEventListener("change", draw);
+  axis.addEventListener("change", draw);
+  draw();
+  fillNumbers(document, metrics);
+}
+
+await Promise.all([figure(), results()]);
