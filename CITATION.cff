@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Chronos Memory Pager: page faults, working sets, sleep consolidation and erasure by construction for agent memory"
+type: software
+authors:
+  - alias: sharkkyyy10
+repository-code: "https://github.com/sharkkyyy10/chronos-memory-pager"
+license: MIT
+version: 0.1.0
+date-released: "2026-12-29"
+keywords:
+  - agent memory
+  - virtual memory
+  - working set
+  - machine unlearning
+  - benchmark

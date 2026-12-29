@@ -1,0 +1,96 @@
+{
+  "mbb_version": 1,
+  "protocol": "chronos-memory-pager",
+  "protocol_version": "0.1.0",
+  "task": "note_survival",
+  "quality_metric": "surviving_fraction",
+  "budget_unit": "tokens",
+  "runs": [
+    {
+      "method": "recent_window",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.0145,
+          "ci_low": 0.0095,
+          "ci_high": 0.020012,
+          "n": 2000
+        },
+        {
+          "budget": 256,
+          "quality": 0.0355,
+          "ci_low": 0.028,
+          "ci_high": 0.044,
+          "n": 2000
+        },
+        {
+          "budget": 512,
+          "quality": 0.078,
+          "ci_low": 0.067,
+          "ci_high": 0.090512,
+          "n": 2000
+        },
+        {
+          "budget": 1024,
+          "quality": 0.1535,
+          "ci_low": 0.1375,
+          "ci_high": 0.1695,
+          "n": 2000
+        },
+        {
+          "budget": 2048,
+          "quality": 0.314,
+          "ci_low": 0.294,
+          "ci_high": 0.335,
+          "n": 2000
+        }
+      ]
+    },
+    {
+      "method": "baseline:random_notes",
+      "points": [
+        {
+          "budget": 128,
+          "quality": 0.016,
+          "ci_low": 0.0105,
+          "ci_high": 0.022,
+          "n": 2000
+        },
+        {
+          "budget": 256,
+          "quality": 0.0305,
+          "ci_low": 0.0235,
+          "ci_high": 0.0375,
+          "n": 2000
+        },
+        {
+          "budget": 512,
+          "quality": 0.0675,
+          "ci_low": 0.057,
+          "ci_high": 0.078512,
+          "n": 2000
+        },
+        {
+          "budget": 1024,
+          "quality": 0.147,
+          "ci_low": 0.1315,
+          "ci_high": 0.1635,
+          "n": 2000
+        },
+        {
+          "budget": 2048,
+          "quality": 0.3,
+          "ci_low": 0.282,
+          "ci_high": 0.3195,
+          "n": 2000
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "python": "3.14.8",
+    "platform": "linux-x86_64",
+    "seed": 1234
+  },
+  "generated_by": "chronos-pager bench --full --out results/mbb.json"
+}

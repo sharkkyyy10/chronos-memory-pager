@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-motion="on">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'"
+    />
+    <title>Chronos Memory Pager: virtual memory for agents</title>
+    <meta name="description" content="Long-term memory for software agents built on operating-system ideas: page faults, working sets, sleep consolidation and copy-on-write forks." />
+    <meta name="theme-color" content="#B7642B" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <a class="skip" href="#results">Skip to the results</a>
+    <main>
+      <header class="hero">
+        <p class="kicker">Meaning Budget Lab · Chronos Memory Pager</p>
+        <h1>Virtual memory for agents, taken all the way.</h1>
+        <p class="claim">An agent remembers more than its context can hold. This project treats the context as RAM and pages memories in when the agent is unsure.</p>
+      </header>
+      <section aria-labelledby="results">
+        <h2 id="results">Results</h2>
+        <p>Before there is a pager: how often is an old note still inside a fixed context window?</p>
+        <div id="pareto" data-testid="pareto"></div>
+        <details><summary>Show the numbers</summary><section id="numbers" class="table-host" aria-label="Numbers" tabindex="0"></section></details>
+      </section>
+    </main>
+    <footer><p>Part of the Meaning Budget programme. Source: <a href="https://github.com/sharkkyyy10/chronos-memory-pager">github.com/sharkkyyy10/chronos-memory-pager</a>.</p></footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

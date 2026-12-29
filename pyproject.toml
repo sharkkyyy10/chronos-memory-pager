@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chronos-memory-pager"
+version = "0.1.0"
+description = "Long-term memory for software agents built on real operating-system ideas: page faults, working sets, sleep consolidation and copy-on-write forks."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "sharkkyyy10" }]
+requires-python = ">=3.11"
+keywords = ["agent-memory", "virtual-memory", "working-set", "erasure", "benchmark"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Typing :: Typed",
+]
+dependencies = ["numpy>=1.26", "zstandard>=0.22", "msgpack>=1.0", "typer>=0.12"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "hypothesis>=6.100", "ruff>=0.6", "mypy>=1.11"]
+
+[project.urls]
+Homepage = "https://chronos-memory-pager.shantpaulchanditala.workers.dev"
+Repository = "https://github.com/sharkkyyy10/chronos-memory-pager"
+
+[project.scripts]
+chronos-pager = "chronos_pager.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chronos_pager"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["site"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/chronos_pager/cli.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+disallow_untyped_defs = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = "msgpack"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -n 4"
