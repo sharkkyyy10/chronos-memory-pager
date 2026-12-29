@@ -12,6 +12,7 @@ import typer
 
 from chronos_pager import __version__, host, mbb
 from chronos_pager import bench as bench_module
+from chronos_pager import report as report_module
 from chronos_pager.api import Pager
 from chronos_pager.counterfactual import compare
 from chronos_pager.store import Store
@@ -173,6 +174,20 @@ def whatif(
 
 if os.environ.get("MOONSHOT", "1") == "1":
     app.command()(whatif)
+
+
+@app.command()
+def report(
+    readme: Path = typer.Option(Path("README.md"), help="The file whose tables are replaced."),
+    results: Path = typer.Option(Path("results"), help="Where mbb.json and metrics.json are."),
+) -> None:
+    """Write the README's tables from the result files."""
+    mbb_file, metrics = (
+        json.loads((results / name).read_text(encoding="utf-8")) for name in ("mbb.json", "metrics.json")
+    )
+    text = report_module.fill(readme.read_text(encoding="utf-8"), report_module.tables(mbb_file, metrics))
+    readme.write_text(text, encoding="utf-8")
+    typer.echo(f"wrote {readme}")
 
 
 @app.command()
