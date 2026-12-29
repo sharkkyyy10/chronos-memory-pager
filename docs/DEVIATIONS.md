@@ -9,3 +9,6 @@ Everything below differs from [BUILD_PLAN.md](BUILD_PLAN.md) or settles somethin
 - **MBB validator:** section 13 names `scripts/validate_mbb.py`; the appendix and `check.sh` use
   `scripts/validate_mbb.mjs`, which is the one shipped.
 - **pytest-xdist** is an extra development dependency: it runs the tests in parallel.
+- **Pre-commit hook:** the appendix version pipes the staged diff into `grep -q`. With `pipefail`, a match near
+  the top of a large diff ends the pipe early and counts as "no match", so the hook lets it through.
+  `tests/test_hooks.py` proves this; the shipped hook reads the diff from a here-string.
