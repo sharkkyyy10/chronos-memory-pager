@@ -71,7 +71,7 @@ def test_triggers_can_be_switched_off() -> None:
 def test_eviction_policies_differ() -> None:
     kept = {}
     for eviction in ("working_set", "lru", "recency"):
-        pager = Pager(":memory:", config=Config(context_budget_tokens=9, triggers=(), eviction=eviction))
+        pager = Pager(":memory:", config=Config(context_budget_tokens=13, triggers=(), eviction=eviction))
         a = pager.write("Ana paints fences today.", entities=["Ana"], t=0)
         pager.write("Bo sings songs.", entities=["Bo"], t=1)
         for t in (2, 3):

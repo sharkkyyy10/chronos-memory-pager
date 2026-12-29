@@ -39,7 +39,7 @@ class Line:
     value: str | None = None
 
     def render(self) -> str:
-        return f"[t={self.t}] {self.text}"
+        return f"@{self.t} {self.text}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +65,7 @@ class Body:
         return None if self.attribute is None else fact_key(self.entities[0], self.attribute)
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class Page:
     """A stored page: its body, what is computed from it, and its bookkeeping."""
 
@@ -78,6 +78,14 @@ class Page:
     refcount: int = 1
     cow_parent: int | None = None
     sources: tuple[int, ...] = ()
+    line_tokens: tuple[int, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.line_tokens = tuple(count_tokens(line.render()) for line in self.body.lines)
+
+    @property
+    def derived(self) -> bool:
+        return bool(self.sources)
 
     @property
     def created(self) -> int:
@@ -99,6 +107,11 @@ class Page:
     def order(self) -> tuple[int, int, int]:
         """Newest last. Ids only break ties, so removing a page never reorders the others."""
         return self.created, KINDS.index(self.kind), self.id
+
+
+def render(body: Body) -> str:
+    """The page as shown in context. Raw pages carry their time, summaries one time per line."""
+    return body.text if body.kind == "summary" else f"@{body.created} {body.text}"
 
 
 def summary_text(title: str, lines: tuple[Line, ...]) -> str:
@@ -138,7 +151,7 @@ def make_page(page_id: int, epoch: int, body: Body, sources: tuple[int, ...] = (
         id=page_id,
         epoch=epoch,
         body=body,
-        tokens=count_tokens(body.text),
+        tokens=count_tokens(render(body)),
         embedding=embed(body.text),
         last_access=body.created,
         sources=sources,

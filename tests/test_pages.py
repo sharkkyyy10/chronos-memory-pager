@@ -50,7 +50,7 @@ def test_similar_text_scores_higher() -> None:
 
 def test_tokens_and_validation() -> None:
     assert count_tokens("Ana's tea, please.") == 7
-    assert make_page(1, 0, Body("event", "one two", (), 3)).tokens == 2
+    assert make_page(1, 0, Body("event", "one two", (), 3)).tokens == 4  # "@3 one two"
     with pytest.raises(ValueError, match="kind"):
         Body("rumour", "x", (), 0)
     with pytest.raises(ValueError, match="entity"):

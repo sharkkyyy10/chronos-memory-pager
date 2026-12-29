@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from bisect import insort
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -11,15 +12,19 @@ from typing import Any, Final
 import numpy as np
 import numpy.typing as npt
 
+from chronos_pager.consolidate import digest_entities, merge_duplicates, overview
 from chronos_pager.embed import cosine, embed
 from chronos_pager.fault import TRIGGERS, Fault, Monitor
+from chronos_pager.fork import fork
 from chronos_pager.index import FlatIndex
-from chronos_pager.pages import Body, Page
+from chronos_pager.pages import Body, Key, Page, count_tokens, render, summary_text
 from chronos_pager.store import Store
 from chronos_pager.workingset import EVICTIONS, WorkingSet
 
 _WORD: Final = re.compile(r"\w+")
 _NAME_WORDS: Final = 3
+_OUTDATED: Final = " (superseded)"
+_OUTDATED_TOKENS: Final = count_tokens(_OUTDATED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +44,14 @@ class Config:
     fault_k: float = 1.5
     triggers: tuple[str, ...] = ("uncertainty", "entity")
     eviction: str = "working_set"
+    supersede: bool = True
+    """A newer fact about the same thing retires the older one at once."""
+    sleep: bool = True
+    """Whether ``idle`` merges and summarises."""
+    sleep_after: int = 100
+    """Epochs are consolidated this many steps after they end."""
+    min_lines: int = 3
+    summary_tokens: int = 96
 
     def __post_init__(self) -> None:
         if not set(self.triggers) <= set(TRIGGERS):
@@ -56,6 +69,8 @@ class View:
     page: Page
     text: str
     tokens: int
+    facts: tuple[tuple[Key, str, int], ...] = ()
+    """What the text states as current: (what about, value, step)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,10 +118,19 @@ class Pager:
         self.store = path if isinstance(path, Store) else Store(path)
         self.t = 0
         self._hot = FlatIndex()
+        self._cold = FlatIndex()
+        """Pages that were compacted away. Only a deep fault looks at them."""
+        self._facts: dict[Key, list[Page]] = {}
+        self._covers: dict[int, set[int]] = {}
+        """Merged facts and summaries that stand in for a page."""
+        self._asked: tuple[str, int] | None = None
+        """The query behind the last fault, to notice when the host is still unsure."""
         self._ws = WorkingSet(base.window, base.half_life, base.eviction)
         self._monitor = Monitor(base.fault_k)
-        for page_id in self.store.refs(namespace):
-            self._hot.add(self.store.pages[page_id])
+        refs = self.store.refs(namespace)
+        for page_id, cold in refs.items():
+            self._link(self.store.pages[page_id])
+            (self._cold if cold else self._hot).add(self.store.pages[page_id])
         self._restore(self.store.get_state(namespace))
 
     # -- state -----------------------------------------------------------------------------------------------
@@ -121,7 +145,7 @@ class Pager:
         self._ws.pins = set(state["pins"])
         self._monitor.mean, self._monitor.variance = state["signal"]
 
-    def _state(self) -> dict[str, Any]:
+    def state(self) -> dict[str, Any]:
         return {
             "t": self.t,
             "epoch_steps": self.config.epoch_steps,
@@ -131,7 +155,7 @@ class Pager:
         }
 
     def _save(self) -> None:
-        self.store.put_state(self.namespace, self._state())
+        self.store.put_state(self.namespace, self.state())
 
     def _advance(self, t: int | None) -> int:
         if t is not None:
@@ -139,6 +163,53 @@ class Pager:
                 raise ValueError(f"step {t} is before step {self.t}")
             self.t = t
         return self.t
+
+    def _link(self, page: Page) -> None:
+        """Note what a page says and which pages it stands in for."""
+        if page.kind == "fact" and page.body.key is not None:
+            insort(self._facts.setdefault(page.body.key, []), page, key=lambda p: p.order)
+        for source in page.sources:
+            if page.kind == "fact" or self.store.pages[source].kind == "event":
+                self._covers.setdefault(source, set()).add(page.id)
+
+    def _unlink(self, page: Page) -> None:
+        self._hot.remove(page.id)
+        self._cold.remove(page.id)
+        self._ws.drop(page.id)
+        self._covers.pop(page.id, None)
+        for source in page.sources:
+            self._covers.get(source, set()).discard(page.id)
+        key = page.body.key
+        if page.kind == "fact" and key is not None:
+            self._facts[key].remove(page)
+            if not self._facts[key]:
+                del self._facts[key]
+
+    def _outdated(self, key: Key | None, value: str | None) -> bool:
+        """Whether the newest fact about ``key`` says something else than ``value``."""
+        versions = self._facts.get(key) if key and self.config.supersede else None
+        return versions is not None and versions[-1].body.value != value
+
+    def is_current(self, page: Page) -> bool:
+        """False for a fact that a newer fact, or a merged copy of itself, has replaced."""
+        key = page.body.key
+        return page.kind != "fact" or key is None or self._facts[key][-1] is page
+
+    def _settle(self, pages: Iterable[Page]) -> None:
+        """Move pages between the hot and the cold index, whichever they now belong to."""
+        changed: dict[bool, list[int]] = {True: [], False: []}
+        for page in pages:
+            retired = self.config.supersede and not self.is_current(page)
+            cold = retired or bool(self._covers.get(page.id))
+            here, there = (self._cold, self._hot) if cold else (self._hot, self._cold)
+            if page.id not in here:
+                there.remove(page.id)
+                here.add(page)
+                changed[cold].append(page.id)
+            if cold and page.id not in self._ws.pins:
+                self._ws.drop(page.id)
+        for cold, ids in changed.items():
+            self.store.set_cold(self.namespace, ids, cold)
 
     # -- reading ---------------------------------------------------------------------------------------------
 
@@ -148,7 +219,20 @@ class Pager:
         return sorted((self.store.pages[p] for p in self.store.refs(self.namespace)), key=lambda p: p.order)
 
     def _view(self, page: Page) -> View:
-        return View(page, page.text, page.tokens)
+        """The page as shown now: outdated facts are marked, outdated lines of a summary are left out."""
+        body, key = page.body, page.body.key
+        if body.kind != "summary":
+            if self._outdated(key, body.value):
+                return View(page, render(body) + _OUTDATED, page.tokens + _OUTDATED_TOKENS)
+            stated = () if key is None or body.value is None else ((key, body.value, page.created),)
+            return View(page, render(body), page.tokens, stated)
+        keep = [not self._outdated(line.key, line.value) for line in body.lines]
+        lines = tuple(line for line, ok in zip(body.lines, keep, strict=True) if ok)
+        facts = tuple((x.key, x.value, x.t) for x in lines if x.key is not None and x.value is not None)
+        if len(lines) == len(body.lines):
+            return View(page, page.text, page.tokens, facts)
+        dropped = sum(n for n, ok in zip(page.line_tokens, keep, strict=True) if not ok)
+        return View(page, summary_text(page.text.split("\n", 1)[0], lines), page.tokens - dropped, facts)
 
     def resident(self) -> Context:
         """The current context, without taking a step."""
@@ -175,7 +259,7 @@ class Pager:
         return found
 
     def _knows(self, name: str) -> bool:
-        return bool(self._hot.known([name]))
+        return bool(self._hot.known([name]) or self._cold.known([name]))
 
     # -- writing ---------------------------------------------------------------------------------------------
 
@@ -195,19 +279,115 @@ class Pager:
         t = self._advance(t)
         with self.store.transaction():
             page = self.store.insert(self.namespace, t // self.config.epoch_steps, body)
-            self._hot.add(page)
+            self._admit(page)
             self._ws.use(page.id, t)
             self._fit(())
             self._save()
         return page
 
-    def pin(self, page_id: int) -> None:
-        """Keep a page in context until it is unpinned."""
-        page = self.store.pages[page_id]
+    def _admit(self, page: Page) -> None:
+        self._link(page)
+        self._settle([page, *self._facts.get(page.body.key, [])[-2:-1]] if page.body.key else [page])
+
+    def _release(self, page_ids: Iterable[int]) -> None:
+        """Drop pages and what was derived from them; the epochs they were in are consolidated again later."""
+        found = {p.id: p for p in (self.store.pages[i] for i in self._closure(page_ids))}
+        self.store.release(self.namespace, found)
+        self._forget(found.values())
+
+    def _closure(self, page_ids: Iterable[int]) -> set[int]:
+        roots = set(page_ids)
+        return (roots | self.store.descendants(roots)) & self.store.refs(self.namespace).keys()
+
+    def _forget(self, gone: Iterable[Page]) -> None:
+        """Bring the indexes in line after pages have left the namespace."""
+        gone = list(gone)
+        for page in gone:
+            self._unlink(page)
+        self.store.reopen_epochs(self.namespace, {p.epoch for p in gone})
+        ids = {p.id for p in gone}
+        back = {s: self.store.pages[s] for p in gone for s in p.sources if s not in ids}
+        for page in gone:
+            if page.body.key is not None:
+                back |= {p.id: p for p in self._facts.get(page.body.key, [])[-1:]}
+        self._settle(back.values())
+
+    def update(self, page_id: int, text: str, value: str | None = None) -> Page:
+        """Edit a page. If other namespaces share it, they keep the old one and this one gets its own copy."""
+        old = self.store.pages[page_id]
         if page_id not in self.store.refs(self.namespace):
             raise KeyError(page_id)
-        pinned = sum(self._view(self.store.pages[p]).tokens for p in self._ws.pins - {page_id})
-        if pinned + self._view(page).tokens > self.config.context_budget_tokens:
+        if old.derived:
+            raise ValueError("a derived page follows from its sources; edit those")
+        body = replace(old.body, text=text, value=value if value is not None else old.body.value)
+        with self.store.transaction():
+            parent = old.id if old.refcount > 1 else old.cow_parent
+            steps, pinned = self._ws.uses.get(page_id), page_id in self._ws.pins
+            page = self.store.insert(self.namespace, old.epoch, body, cow_parent=parent)
+            self._release([page_id])
+            self._admit(page)
+            if steps and page.id in self._hot:
+                self._ws.uses[page.id] = steps
+            self._fit(())
+            if pinned:
+                self.pin(page.id)
+            self._save()
+        return page
+
+    # -- sleeping --------------------------------------------------------------------------------------------
+
+    def idle(self, t: int | None = None) -> list[int]:
+        """Consolidate every finished epoch that is due. Returns the epochs that were."""
+        t = self._advance(t)
+        due = self._due(t) if self.config.sleep else []
+        with self.store.transaction():
+            for epoch, pages in due:
+                self._consolidate(epoch, pages)
+            self._fit(())
+            self._save()
+        return [epoch for epoch, _ in due]
+
+    def _due(self, t: int) -> list[tuple[int, list[Page]]]:
+        done = self.store.epochs(self.namespace)
+        length = self.config.epoch_steps
+        found: dict[int, list[Page]] = {}
+        for page_id in self.store.refs(self.namespace):
+            page = self.store.pages[page_id]
+            if page.epoch not in done and (page.epoch + 1) * length + self.config.sleep_after <= t:
+                found.setdefault(page.epoch, []).append(page)
+        return sorted(found.items())
+
+    def _consolidate(self, epoch: int, pages: list[Page]) -> None:
+        self._release([p.id for p in pages if p.derived])
+        raw = [p for p in pages if not p.derived]
+        span = (epoch * self.config.epoch_steps, (epoch + 1) * self.config.epoch_steps - 1)
+
+        def add(body: Body, sources: tuple[int, ...]) -> Page:
+            page = self.store.insert(self.namespace, epoch, body, sources)
+            self._link(page)
+            return page
+
+        merged = [add(d.body, d.sources) for d in merge_duplicates(raw)]
+        digests = [
+            add(d.body, d.sources)
+            for d in digest_entities(raw, span, self.config.min_lines, self.config.summary_tokens)
+        ]
+        top = overview(digests, span)
+        summary = None if top is None else add(top.body, top.sources)
+        self._settle([*raw, *merged, *digests, *([summary] if summary else [])])
+        self.store.set_epoch(self.namespace, epoch, span, summary.id if summary else None)
+
+    def fork(self, namespace: str) -> Pager:
+        """A child agent that shares this memory until one of them edits it."""
+        return fork(self, namespace)
+
+    def pin(self, page_id: int) -> None:
+        """Keep a page in context until it is unpinned."""
+        if page_id not in self.store.refs(self.namespace):
+            raise KeyError(page_id)
+        # A pinned fact may later be marked as superseded, which makes it a little longer.
+        pinned = sum(self.store.pages[p].tokens + _OUTDATED_TOKENS for p in self._ws.pins | {page_id})
+        if pinned > self.config.context_budget_tokens:
             raise ValueError("pinned pages would exceed the context budget")
         with self.store.transaction():
             self._ws.use(page_id, self.t)
@@ -224,7 +404,8 @@ class Pager:
     def step(self, query_text: str, uncertainty: float = 0.0, t: int | None = None) -> Context:
         """Advance to step ``t`` and return the context, after paging in what is missing if a fault fires.
 
-        ``uncertainty`` is the host's own signal in [0, 1], for example the entropy of its next token.
+        ``uncertainty`` is the host's own signal in [0, 1], for example the entropy of its next token. Asking
+        the same question again at the same step means "still unsure": that fault also searches cold pages.
         """
         if not 0.0 <= uncertainty <= 1.0:
             raise ValueError("uncertainty must be between 0 and 1")
@@ -235,7 +416,9 @@ class Pager:
         with self.store.transaction():
             used = self._use_relevant(vector, entities, t)
             fault = self._fault(uncertainty, entities)
-            fetched = self._fetch(vector, entities, t) if fault else []
+            deep = fault is not None and self._asked == (query_text, t)
+            fetched = self._fetch(vector, entities, t, deep) if fault else []
+            self._asked = (query_text, t) if fault else None
             if fault and fault.reason == "always":
                 for page_id in before - set(fetched) - self._ws.pins:
                     self._ws.drop(page_id)
@@ -271,9 +454,13 @@ class Pager:
                 used.add(page_id)
         return used
 
-    def _fetch(self, vector: npt.NDArray[np.float32], entities: list[str], t: int) -> list[int]:
-        """Bring in the best pages, best first."""
-        hits = self._hot.search(vector, entities, self.config.top_k)
+    def _fetch(self, vector: npt.NDArray[np.float32], entities: list[str], t: int, deep: bool) -> list[int]:
+        """Bring in the best pages, best first. A deep fetch also looks at pages that were compacted away."""
+        k = self.config.top_k
+        hits = self._hot.search(vector, entities, k)
+        if deep or not hits or hits[0][0] < self.config.min_score:
+            # The hot hits are in context already, or useless; the cold ones are what is new.
+            hits = self._cold.search(vector, entities, k) + hits
         fetched = [page.id for score, page in hits if score >= self.config.min_score]
         for page_id in fetched:
             self._ws.use(page_id, t)

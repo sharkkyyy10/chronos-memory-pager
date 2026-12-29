@@ -77,10 +77,10 @@ def test_reopening_restores_the_context(tmp_path: Path) -> None:
     pages = [pager.write(f"Ana saw {thing}.", entities=["Ana"], t=i) for i, thing in enumerate(THINGS)]
     pager.pin(pages[0].id)
     pager.step("Ana and the violin", 0.5, 9)
-    before, state = pager.resident(), pager._state()
+    before, state = pager.resident(), pager.state()
     pager.close()
     again = Pager(path, "one", 60)
-    assert again._state() == state
+    assert again.state() == state
     assert [v.text for v in again.resident().views] == [v.text for v in before.views]
     assert again.t == 9
     again.close()
@@ -89,7 +89,7 @@ def test_reopening_restores_the_context(tmp_path: Path) -> None:
 
 
 def test_bad_input_is_refused() -> None:
-    pager = Pager(":memory:", context_budget_tokens=5)
+    pager = Pager(":memory:", context_budget_tokens=10)
     page = pager.write("one two three four", t=5)
     for call in (
         lambda: pager.step("x", 1.5),
