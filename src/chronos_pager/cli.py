@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import typer
 
 from chronos_pager import __version__, host, mbb
 from chronos_pager import bench as bench_module
 from chronos_pager.api import Pager
+from chronos_pager.counterfactual import compare
 from chronos_pager.store import Store
-from chronos_pager.trace import record
+from chronos_pager.trace import record, record_whatif
 from chronos_pager.workload import DOMAINS, make_history
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -23,6 +26,13 @@ WORKLOAD = typer.Option("assistant", help=f"One of: {', '.join(DOMAINS)}.")
 def _check_workload(name: str) -> None:
     if name not in DOMAINS:
         raise typer.BadParameter(f"workload must be one of: {', '.join(DOMAINS)}")
+
+
+def _write_compact(data: dict[str, Any], out: Path) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    out.write_text(text + "\n", encoding="utf-8")
+    typer.echo(f"wrote {out}")
 
 
 @app.command()
@@ -78,10 +88,7 @@ def trace(
     """Record a run, with a fork, for the figure on the site."""
     _check_workload(workload)
     command = f"chronos-pager trace --workload {workload} --steps {steps} --seed {seed} --out {out}"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(record(workload, steps, seed, command), ensure_ascii=False, separators=(",", ":"))
-    out.write_text(text + "\n", encoding="utf-8")
-    typer.echo(f"wrote {out}")
+    _write_compact(record(workload, steps, seed, command), out)
 
 
 def _open(db: Path) -> Store:
@@ -123,6 +130,49 @@ def verify_erasure(
         raise typer.Exit(1)
     pages = ", ".join(map(str, verdict.pages))
     typer.echo(f"OK: none of {verdict.keys_tried} keys opens pages {pages}; the receipt chain is intact")
+
+
+def whatif(
+    without: list[int] = typer.Option([], help="Id of a page the agent never saw. May be repeated."),
+    db: Path | None = typer.Option(None, help="The memory's database; its key file lies beside it."),
+    namespace: str = typer.Option("main", help="The agent to ask about."),
+    keep: str | None = typer.Option(None, help="Keep the fork under this name instead of dropping it."),
+    out: Path | None = typer.Option(None, help="Without --db: record the comparison for the site here."),
+    workload: str = WORKLOAD,
+    steps: int = typer.Option(600, min=400),
+    seed: int = typer.Option(3),
+) -> None:
+    """Show what an agent would believe if it had never seen some pages."""
+    if db is None:
+        if out is None or without or keep:
+            raise typer.BadParameter("give --db and --without, or --out to record a synthetic history")
+        _check_workload(workload)
+        command = f"chronos-pager whatif --workload {workload} --steps {steps} --seed {seed} --out {out}"
+        _write_compact(record_whatif(workload, steps, seed, command), out)
+        return
+    if not without:
+        raise typer.BadParameter("--without is missing")
+    store = _open(db)
+    try:
+        if namespace not in store.namespaces():
+            raise typer.BadParameter(
+                f"no agent called {namespace}; there are: {', '.join(store.namespaces())}"
+            )
+        pager = Pager(store, namespace)
+        fork = pager.fork(keep, without=without)
+        difference = compare(pager, fork)
+        typer.echo(json.dumps(difference.as_json(), ensure_ascii=False, indent=2))
+        if keep is None:
+            store.drop(fork.namespace)
+    except (KeyError, ValueError) as error:
+        typer.echo(f"no fork made: {error}", err=True)
+        raise typer.Exit(1) from None
+    finally:
+        store.close()
+
+
+if os.environ.get("MOONSHOT", "1") == "1":
+    app.command()(whatif)
 
 
 @app.command()

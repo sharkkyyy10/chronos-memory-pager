@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 
 from chronos_pager.consolidate import digest_entities, merge_duplicates, overview
+from chronos_pager.counterfactual import fork_without
 from chronos_pager.embed import cosine, embed
 from chronos_pager.fault import TRIGGERS, Fault, Monitor
 from chronos_pager.fork import fork
@@ -395,11 +396,14 @@ class Pager:
         return sorted(found.items())
 
     def _consolidate(self, epoch: int, pages: list[Page]) -> None:
-        self._release([p.id for p in pages if p.derived])
+        """Merge and summarise. Derived pages that would come out the same are kept."""
+        old = {(p.body, p.sources): p for p in pages if p.derived}
         raw = [p for p in pages if not p.derived]
         span = (epoch * self.config.epoch_steps, (epoch + 1) * self.config.epoch_steps - 1)
 
         def add(body: Body, sources: tuple[int, ...]) -> Page:
+            if kept := old.pop((body, tuple(sorted(sources))), None):
+                return kept
             page = self.store.insert(self.namespace, epoch, body, sources)
             self._link(page)
             return page
@@ -411,11 +415,31 @@ class Pager:
         ]
         top = overview(digests, span)
         summary = None if top is None else add(top.body, top.sources)
+        self._release([p.id for p in old.values()])
         self._settle([*raw, *merged, *digests, *([summary] if summary else [])])
         self.store.set_epoch(self.namespace, epoch, span, summary.id if summary else None)
 
-    def fork(self, namespace: str) -> Pager:
-        """A child agent that shares this memory until one of them edits it."""
+    def rebuild(self, epochs: Iterable[int]) -> None:
+        """Consolidate the given epochs now, and sort every page into the index where it belongs."""
+        pages = self.pages
+        with self.store.transaction():
+            for epoch in epochs:
+                mine = [p for p in pages if p.epoch == epoch]
+                if mine:
+                    self._consolidate(epoch, mine)
+            self._settle(self.pages)
+            self._save()
+
+    def fork(self, namespace: str | None = None, without: Iterable[int] | None = None) -> Pager:
+        """A child agent that shares this memory until one of them edits it.
+
+        With ``without``, those pages never existed for the child, and neither did anything derived from them.
+        Such a fork starts with an empty context; its name may be left out.
+        """
+        if without is not None:
+            return fork_without(self, namespace, without)
+        if namespace is None:
+            raise ValueError("a fork needs a name")
         return fork(self, namespace)
 
     def pin(self, page_id: int) -> None:

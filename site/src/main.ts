@@ -18,6 +18,7 @@ import {
   WORKLOADS,
   withBenchmark,
 } from "./results";
+import { type WhatIf, whatIfFigure } from "./whatif";
 
 function need<T extends Element>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -58,4 +59,9 @@ async function results(): Promise<void> {
   knobTable(need("#knob-sure"), metrics, "overconfident", "How often the agent is wrongly sure (512 tokens)");
 }
 
-await Promise.all([figure(), results(), erasureDemo(need)]);
+async function counterfactual(): Promise<void> {
+  if (!__MOONSHOT__) return need("#whatif").remove();
+  whatIfFigure(await getJson<WhatIf>("/data/whatif.json"), need);
+}
+
+await Promise.all([figure(), results(), erasureDemo(need), counterfactual()]);

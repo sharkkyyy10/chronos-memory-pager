@@ -528,3 +528,63 @@ footer {
   opacity: 0.55;
   cursor: default;
 }
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: var(--s3);
+}
+.pair figure {
+  margin: 0;
+  padding: var(--s2) var(--s1) var(--s1);
+  background: #fff;
+  border: 1px solid var(--grid);
+}
+.pair figcaption,
+.pair h4 {
+  margin: 0 0 var(--s1);
+  font: 500 var(--t-1) / 1.5 var(--mono);
+}
+.pair svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--mono);
+}
+.pair svg text {
+  font-size: 12px;
+  fill: var(--muted);
+}
+.wi {
+  fill: #9aa0a6;
+}
+.wi.faded {
+  fill: #d5d0c4;
+}
+.wi.left {
+  fill: var(--accent);
+}
+.wi.lost {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.wi.hole {
+  fill: none;
+  stroke: #8a8f96;
+  stroke-dasharray: 2 2;
+}
+.wi.rewritten {
+  fill: #2a78d6;
+}
+.mark.lost {
+  background: #fff;
+  border: 1.5px solid var(--accent);
+}
+.mark.rewritten {
+  background: #2a78d6;
+}
+.field,
+.field select {
+  min-width: 0;
+  max-width: 100%;
+}

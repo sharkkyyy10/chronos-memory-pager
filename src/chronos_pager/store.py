@@ -229,20 +229,28 @@ class Store:
                     todo.append(derived)
         return found
 
-    def share(self, ns: str, child: str) -> None:
-        """Give ``child`` a copy of the page table of ``ns``. No page is copied."""
+    def share(self, ns: str, child: str, skip: Iterable[int] = ()) -> None:
+        """Give ``child`` a copy of the page table of ``ns``, except for ``skip``. No page is copied."""
+        left_out = set(skip)
+        shared = [(page, cold) for page, cold in self.refs(ns).items() if page not in left_out]
         with self.transaction():
-            self._db.execute("INSERT INTO refs SELECT ?, page, cold FROM refs WHERE ns = ?", (child, ns))
+            self._db.executemany("INSERT INTO refs VALUES (?, ?, ?)", [(child, p, int(c)) for p, c in shared])
             self._db.execute(
                 'INSERT INTO epochs SELECT ?, id, start, "end", summary_page FROM epochs WHERE ns = ?',
                 (child, ns),
             )
-            self._db.execute(
-                "UPDATE pages SET refcount = refcount + 1 WHERE id IN (SELECT page FROM refs WHERE ns = ?)",
-                (ns,),
+            self._db.executemany(
+                "UPDATE pages SET refcount = refcount + 1 WHERE id = ?", [(page,) for page, _ in shared]
             )
-        for page_id in self.refs(ns):
+        for page_id, _ in shared:
             self.pages[page_id].refcount += 1
+
+    def drop(self, ns: str) -> None:
+        """Delete a namespace. Pages that others share stay."""
+        with self.transaction():
+            self.release(ns, self.refs(ns))
+            self._db.execute("DELETE FROM epochs WHERE ns = ?", (ns,))
+            self._db.execute("DELETE FROM state WHERE ns = ?", (ns,))
 
     def release(self, ns: str, page_ids: Iterable[int]) -> set[int]:
         """Drop pages and everything derived from them from ``ns``. Unreferenced pages are deleted."""
@@ -311,7 +319,9 @@ class Store:
             self._db.executemany("UPDATE pages SET last_access = ? WHERE id = ?", [(t, p) for p in ids])
 
     def namespaces(self) -> list[str]:
-        return [ns for (ns,) in self._db.execute("SELECT DISTINCT ns FROM refs ORDER BY ns")]
+        return [
+            ns for (ns,) in self._db.execute("SELECT ns FROM refs UNION SELECT ns FROM state ORDER BY ns")
+        ]
 
     def get_state(self, ns: str) -> dict[str, Any] | None:
         row = self._db.execute("SELECT value FROM state WHERE ns = ?", (ns,)).fetchone()
@@ -327,7 +337,7 @@ class Store:
         """Call ``listener`` with the erased pages, so that it can drop what it holds in memory."""
         self._listeners.append(listener)
 
-    def _copies(self, page_ids: Iterable[int]) -> set[int]:
+    def copies(self, page_ids: Iterable[int]) -> set[int]:
         """``page_ids`` and all copy-on-write copies made of them."""
         found = set(page_ids)
         todo = list(found)
@@ -353,7 +363,7 @@ class Store:
                 raise ValueError(f"page {page_id} is derived; erase its sources")
         if not wanted:
             raise ValueError("nothing to erase")
-        roots = self._copies(wanted)
+        roots = self.copies(wanted)
         # Copies first: if this is interrupted, the page itself is still there and can be erased again.
         self.vault.destroy(sorted(roots, reverse=True))
         return self._bury(roots, t)
@@ -408,7 +418,7 @@ class Store:
             problems.append("the receipt chain is broken")
         if not any(page_id in r.pages for r in receipts):
             problems.append(f"no receipt mentions page {page_id}")
-        copies = self._copies([page_id])
+        copies = self.copies([page_id])
         gone = sorted(copies | self.descendants(copies))
         keys = {*self.vault.live_keys(), *self._keys.values()}
         for p in gone:

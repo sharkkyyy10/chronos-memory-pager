@@ -30,7 +30,7 @@ Everything below differs from [BUILD_PLAN.md](BUILD_PLAN.md) or settles somethin
 ## Benchmark
 
 - **`--full` plays 5,000 steps** per history, two histories for each of three workloads (30,000 steps per point),
-  and takes about three minutes on 16 threads.
+  and takes about four minutes on 16 threads.
 - **The host may ask twice.** If it is still unsure after a step, it repeats the question once; the second fault is
   a deep one. The extra tokens count.
 - **Settings were chosen on seed 900001 only** (`top_k`, `min_lines`). The benchmark uses seeds 1234 and 1235.
@@ -61,3 +61,16 @@ Everything below differs from [BUILD_PLAN.md](BUILD_PLAN.md) or settles somethin
   deletes every derived page, and fails only in backups.
 - **Two settings are varied in the full benchmark:** the spike threshold and the share of gaps that the host does not
   notice. The results depend on both.
+
+## Counterfactual forks
+
+- **A name is optional, and the flag is an environment variable.** `pager.fork(without=[…])` names the fork itself.
+  `MOONSHOT=0` hides the `whatif` command and leaves its section out of the site; the default is on, because every
+  acceptance check passes. The method itself is always there.
+- **Such a fork starts with an empty context** and a fresh moving average, since both may have been shaped by the
+  pages left out. The exact comparison with a pager that was never told therefore starts both with an empty context.
+- **Only written pages can be left out.** Leaving out a derived page means leaving out its sources.
+- **Pages that would come out the same are kept.** Consolidating an epoch again reuses every merged fact and summary
+  whose text and sources did not change, so they stay shared.
+- **Ties no longer depend on the ids of derived pages.** Otherwise two equal memories could rank equally good pages
+  differently. The benchmark was run again after this change and gave the same numbers.

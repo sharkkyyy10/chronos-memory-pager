@@ -104,9 +104,10 @@ class Page:
         return self.body.entities
 
     @property
-    def order(self) -> tuple[int, int, int]:
-        """Newest last. Ids only break ties, so removing a page never reorders the others."""
-        return self.created, KINDS.index(self.kind), self.id
+    def order(self) -> tuple[int, int, bool, tuple[int, ...]]:
+        """Newest last. Ties go by when raw pages were written, never by when a derived page was, so that
+        leaving a page out or sleeping again does not reorder the others."""
+        return self.created, KINDS.index(self.kind), self.derived, self.sources or (self.id,)
 
 
 def render(body: Body) -> str:

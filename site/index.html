@@ -126,6 +126,26 @@
         <p>Every erasure leaves a receipt in a hash chain, and <code>chronos-pager verify-erasure</code> tries all remaining keys on every page that depended on the erased one. That helps to show that a deletion request, such as one under Article 17 of the GDPR, was carried out inside this memory. It says nothing about copies elsewhere.</p>
       </section>
 
+      <section id="whatif" data-testid="whatif" aria-labelledby="whatif-title">
+        <h2 id="whatif-title">What if it had never heard?</h2>
+        <p>A counterfactual fork is a copy of the memory in which chosen pages never existed, and neither did anything derived from them. The epochs they were in are summarised again from what is left. Use it to check whether a belief depends on something, or to preview an erasure.</p>
+        <div class="controls">
+          <span class="field"><label for="whatif-choice">Never heard</label><select id="whatif-choice" data-testid="whatif-choice"></select></span>
+        </div>
+        <p class="status" id="whatif-status" data-testid="whatif-status" aria-live="polite">Loading…</p>
+        <div class="pair" id="whatif-memories" data-testid="whatif-memories"></div>
+        <ul class="legend" aria-label="Key">
+          <li><span class="mark on"></span>left out</li>
+          <li><span class="mark lost"></span>derived from it</li>
+          <li><span class="mark rewritten"></span>written again</li>
+          <li><span class="mark"></span>shared</li>
+          <li><span class="mark cold"></span>shared, outdated or compacted</li>
+        </ul>
+        <div class="pair" id="whatif-summary"></div>
+        <section id="whatif-beliefs" class="table-host" data-testid="whatif-beliefs" aria-label="Changed beliefs" tabindex="0"></section>
+        <p>This is checked, not assumed. The tests build a second agent that really was never told, and compare the two: the same pages, the same beliefs, and the same answer to every question, also when a fifth of all memories is left out.</p>
+      </section>
+
       <section aria-labelledby="prior">
         <h2 id="prior">Prior art and what is different</h2>
         <p>Novelty status: close prior art exists. This project builds on it and claims a combination, not a new technique.</p>
@@ -138,9 +158,10 @@
         <ul>
           <li><strong>Residue in derived memories:</strong> <a href="https://arxiv.org/abs/2606.10062">Deployment-Time Memorization</a> defines the Forgetting Residue Score that our measure follows. <a href="https://arxiv.org/abs/2602.17692">Agentic Unlearning</a> purges derived artefacts with a dependency graph, and <a href="https://arxiv.org/abs/2609.04875">Execution-State Unlearning</a> looks at an agent's live state.</li>
           <li><strong>Provenance for deletion:</strong> <a href="https://arxiv.org/abs/2609.36414">Eternal Sunshine of the Spotless Mind</a> tracks where messages came from to decide what else must go. <a href="https://neurips.cc/virtual/2026/176972">Deleted Is Not Forgotten</a> warns about restored checkpoints and asks for receipts.</li>
+          <li><strong>Copy-on-write snapshots:</strong> forks work like those of operating systems and file systems. Letta lets agents share blocks of memory.</li>
           <li><strong>Crypto-shredding:</strong> destroying keys instead of data is established practice, with patents on erasing derived keys, such as <a href="https://patents.google.com/patent/US8918651B2/en">US 8,918,651</a>.</li>
         </ul>
-        <p>What we add: the keys follow the lineage, so a summary dies with any of its sources without anyone having to find it, and the whole is measured on one pager whose parts can be switched off.</p>
+        <p>What we add: the keys follow the lineage, so a summary dies with any of its sources without anyone having to find it; a fork can leave a memory out together with everything derived from it, and equals a memory that was never told; and the whole is measured on one pager whose parts can be switched off.</p>
       </section>
 
       <section aria-labelledby="limits">
@@ -151,6 +172,7 @@
           <li>The spike threshold matters: at 2 standard deviations instead of 1.5, faults stop firing and recall collapses. The tables below show it.</li>
           <li>Erasure covers this memory only. What the agent has already said, sent or kept in its context is out of reach, and a sentence told twice has to be erased twice.</li>
           <li>The key file must stay out of backups, and destroying a key means overwriting it. Some disks and file systems keep old blocks for a while.</li>
+          <li>A counterfactual fork says what the memory would hold, not what would have happened. Anything the agent was told later because of the missing memory is still there, unless you leave it out too.</li>
           <li>Ids, times, sizes and who derives from whom are not encrypted. The receipt chain is not signed: keep its last hash elsewhere if you need proof against someone who can rewrite the database.</li>
           <li>The embedding only matches words and parts of words. Questions that use other words are harder for every method here.</li>
           <li>Facts must arrive with an entity, an attribute and a value. The pager does not extract them from free text.</li>
@@ -173,7 +195,7 @@ bash scripts/setup.sh
 .venv/bin/chronos-pager simulate --workload assistant --steps 5000 --seed 3 --out runs/assistant.jsonl
 .venv/bin/chronos-pager bench --full --out results/mbb.json
 bash scripts/check.sh</code></pre>
-        <p>Data: <a href="/data/mbb.json">mbb.json</a>, <a href="/data/metrics.json">metrics.json</a>, <a href="/data/trace-demo.json">trace-demo.json</a>.</p>
+        <p>Data: <a href="/data/mbb.json">mbb.json</a>, <a href="/data/metrics.json">metrics.json</a>, <a href="/data/trace-demo.json">trace-demo.json</a>, <a href="/data/whatif.json">whatif.json</a>.</p>
       </section>
 
       <section aria-labelledby="cite">
